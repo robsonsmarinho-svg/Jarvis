@@ -200,13 +200,20 @@
       return (await r.text()).trim();
     }
   }
-  let gModels = null, gIdx = 0;
+  let gModels = null, gIdx = 0, gDiag = '';
+  // Envia a chave pelo cabeçalho (recomendado); se a rede recusar, tenta pela URL
+  async function gFetch(url, opt = {}) {
+    try { return await fetch(url, { ...opt, headers: { ...(opt.headers || {}), 'x-goog-api-key': K.gemini } }); }
+    catch (e) { return await fetch(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(K.gemini), opt); }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function listGemini() {
     if (gModels) return gModels;
     let names = [];
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(K.gemini));
+      const r = await gFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200');
       const j = await r.json();
+      gDiag = 'lista ' + r.status + ' (' + ((j.models || []).length) + ' modelos)';
       names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => m.name.replace('models/', ''))
         .filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n) || /^gemini-flash(-lite)?-latest$/.test(n));
@@ -217,7 +224,7 @@
     return (gModels = names);
   }
   async function callGemini(model, h) {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(K.gemini), {
+    const r = await gFetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: h.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
@@ -229,16 +236,18 @@
   }
   async function viaGemini(h) {
     const list = await listGemini();
-    let last;
-    for (let k = 0; k < list.length; k++) {
-      const i = (gIdx + k) % list.length;
-      try { const t = await callGemini(list[i], h); gIdx = i; return t; }
+    const log = [];
+    const tries = list.slice(0, 4);
+    for (let k = 0; k < tries.length; k++) {
+      const i = (gIdx + k) % list.length, m = list[i];
+      try { const t = await callGemini(m, h); gIdx = i; return t; }
       catch (e) {
-        last = e;
-        if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙. (' + e.message + ')');
+        log.push(m.replace('gemini-', '') + ': ' + (e.status ? e.status + ' ' : '') + String(e.message).slice(0, 60));
+        if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙.\n' + log.join('\n'));
+        if (e.status === 429 || e.status === 503) await sleep(1200);
       }
     }
-    throw new Error('Gemini ocupado em todos os modelos grátis agora. Tente de novo em 1 minuto. (' + (last?.message || '') + ')');
+    throw new Error('Gemini não respondeu.\n' + gDiag + '\n' + log.join('\n'));
   }
   const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
   const askGPT = h => isLogged() ? viaPuter(K.gpt || 'gpt-5-nano', h) : viaFree('openai', h);

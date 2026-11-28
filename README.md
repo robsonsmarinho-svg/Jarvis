@@ -4,9 +4,11 @@ Assistente de voz em português com GPT e Claude via [Puter.js](https://puter.co
 
 **Abrir:** https://robsonsmarinho-svg.github.io/jarvis/
 
-1. Abra no Chrome (celular ou PC).
-2. Toque em ⚙ e depois em **Entrar no Puter** (conta grátis).
+1. Abra no app Chrome (celular ou PC), não pelo navegador interno de outros apps.
+2. Crie uma chave grátis em https://aistudio.google.com/apikey e cole no ⚙ (campo Gemini).
 3. Libere o microfone e fale, ou digite.
+
+Opcional: **Entrar no Puter** no ⚙ usa GPT e Claude pela sua conta Puter.
 
 Modos: **Auto** (análise/SAP/código → Claude, conversa → GPT), **GPT**, **Claude**, **Duelo** (as duas respondem).
 **Wake**: escuta contínua, diga "Jarvis, ...".

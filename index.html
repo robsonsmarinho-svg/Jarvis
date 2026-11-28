@@ -109,7 +109,7 @@
   <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
   <label>Modelo GPT<input id="mO" type="text" placeholder="gpt-5-nano"></label>
   <label>Modelo Claude<input id="mA" type="text" placeholder="claude-sonnet-4-5"></label>
-  <p>Sem chave de API: o uso é descontado da cota grátis da sua conta Puter. Se a cota acabar, o Puter avisa e pede recarga. Não mande dados confidenciais da empresa.</p>
+  <p>Sem login, o Jarvis usa um serviço grátis (Pollinations), com limite de cerca de 1 pergunta a cada 15 segundos. Com login no Puter, usa a cota da sua conta. Nos dois casos, não mande dados confidenciais da empresa.</p>
   <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
 </div>
 <script>
@@ -139,17 +139,21 @@
     try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
     let name = '';
     if (logged) { try { name = (await puter.auth.getUser()).username; } catch {} }
-    $('pStat').textContent = logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + '.' : 'Não conectado. Toque em "Entrar no Puter" (conta grátis).';
+    $('pStat').textContent = logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + ': GPT e Claude completos.' : 'Modo livre (sem login): já funciona. O login no Puter é opcional e libera mais modelos.';
     $('pLogin').style.display = logged ? 'none' : '';
-    $('dGpt').classList.toggle('on', logged); $('dClaude').classList.toggle('on', logged);
+    $('dGpt').classList.add('on'); $('dClaude').classList.add('on');
     return logged;
   }
   const cfg = $('cfg');
   function openCfg() { $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
   $('tCfg').onclick = openCfg; $('cfgClose').onclick = () => cfg.classList.remove('open');
   $('cfgSave').onclick = () => { K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); };
-  $('pLogin').onclick = async () => { try { await puter.auth.signIn(); } catch (e) { addMsg('err', 'Login cancelado: ' + (e.message || e)); } checkLogin(); };
-  window.addEventListener('load', () => { if (!window.puter) addMsg('err', 'Não carregou o Puter.js. Verifique a internet.'); else checkLogin().then(ok => { if (!ok) setTimeout(openCfg, 400); }); });
+  $('pLogin').onclick = async () => {
+    try { await puter.auth.signIn({ attempt_temp_user_creation: true }); }
+    catch (e) { addMsg('err', 'Login do Puter não concluiu (' + (e?.error || e?.msg || e?.message || 'erro') + '). Sem problema: o Jarvis segue no modo livre.'); }
+    checkLogin();
+  };
+  window.addEventListener('load', () => { checkLogin(); });
 
   // ---------- Motores via Puter ----------
   const SYSTEM = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
@@ -170,8 +174,25 @@
     if (r && r.success === false) throw new Error(r.error?.message || 'erro no Puter');
     return textOf(r).trim();
   }
-  const askGPT = h => viaPuter(K.gpt || 'gpt-5-nano', h);
-  const askClaude = h => viaPuter(K.claude || 'claude-sonnet-4-5', h);
+  async function viaFree(model, h) {
+    const msgs = [{ role: 'system', content: SYSTEM }, ...h];
+    try {
+      const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: msgs, private: true }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); const t = j?.choices?.[0]?.message?.content;
+      if (t) return t.trim();
+      throw new Error('resposta vazia');
+    } catch (e) {
+      const last = h[h.length - 1].content;
+      const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(last) + '?model=' + model + '&private=true&system=' + encodeURIComponent(SYSTEM));
+      if (!r.ok) throw new Error('serviço grátis indisponível (' + r.status + '). Tente de novo em 15 segundos.');
+      return (await r.text()).trim();
+    }
+  }
+  const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
+  const askGPT = h => isLogged() ? viaPuter(K.gpt || 'gpt-5-nano', h) : viaFree('openai', h);
+  const askClaude = h => isLogged() ? viaPuter(K.claude || 'claude-sonnet-4-5', h) : viaFree('claude', h);
   function cleanHist(raw) { const h = raw.slice(-20).map(({ role, content }) => ({ role, content })); while (h.length && h[0].role !== 'user') h.shift(); return h; }
   async function route(mode, history) {
     const h = cleanHist(history), last = h[h.length - 1].content;
@@ -188,7 +209,7 @@
       return [{ engine: o, text: await (o === 'claude' ? askClaude(h) : askGPT(h)) }];
     }
   }
-  if (location.protocol !== 'https:' && location.hostname !== 'localhost') setTimeout(() => addMsg('err', 'Aberto como arquivo local: o login do Puter e o microfone exigem https. Publique no GitHub Pages.'), 300);
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') setTimeout(() => addMsg('err', 'Aberto como arquivo local: o microfone exige https. Publique no GitHub Pages.'), 300);
 
   // ---------- Mensagens ----------
   function addMsg(kind, text, engine) {

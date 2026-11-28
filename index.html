@@ -67,7 +67,8 @@
   #cfg .btns{display:flex;gap:8px} #cfg .btns button{flex:1;padding:14px;font-weight:700;border:1px solid var(--c);background:transparent;color:var(--c);border-radius:2px}
   #cfg .btns button.pri{background:var(--c);color:var(--bg)}
   html,body{max-width:100vw;overflow-x:hidden}
-  header{padding:10px 12px;gap:6px} .dots{gap:8px;font-size:10px;letter-spacing:.12em}
+  header{padding:10px 12px;gap:6px} header b{flex:0 1 auto;white-space:nowrap} .dots{gap:8px;font-size:10px;letter-spacing:.08em;min-width:0;overflow:hidden} #tCfg{flex:0 0 auto;margin-left:auto}
+  .dot.gem{display:none} body.gem .dot.gpt,body.gem .dot.claude{display:none} body.gem .dot.gem{display:flex} .dot.gem i{background:#8ab4ff;box-shadow:0 0 8px #8ab4ff}
   footer .row:first-child{flex-wrap:wrap;row-gap:6px} footer .row:first-child .spacer{display:none}
   .modes{flex:1 1 auto} .tog{flex:0 0 auto}
   #send{background:var(--c2);border:none;color:var(--bg);padding:0 16px;height:46px;font-weight:700;cursor:pointer;border-radius:2px}
@@ -79,6 +80,7 @@
   <div class="dots">
     <span class="dot gpt" id="dGpt"><i></i>GPT</span>
     <span class="dot claude" id="dClaude"><i></i>Claude</span>
+    <span class="dot gem"><i></i>Gemini</span>
   </div>
   <span id="clock">--:--</span><button class="tog" id="tCfg" title="Configurar">⚙</button>
 </header>
@@ -143,6 +145,7 @@
   const saveK = () => { try { localStorage.setItem('jarvis_models', JSON.stringify(K)); } catch {} };
   let logged = false;
   async function checkLogin() {
+    document.body.classList.toggle('gem', !!K.gemini && !(window.puter && (() => { try { return puter.auth.isSignedIn(); } catch { return false; } })()));
     try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
     let name = '';
     if (logged) { try { name = (await puter.auth.getUser()).username; } catch {} }
@@ -154,7 +157,7 @@
   const cfg = $('cfg');
   function openCfg() { $('kG').value = K.gemini || ''; $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
   $('tCfg').onclick = openCfg; $('cfgClose').onclick = () => cfg.classList.remove('open');
-  $('cfgSave').onclick = () => { K.gemini = $('kG').value.trim(); K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); };
+  $('cfgSave').onclick = () => { K.gemini = $('kG').value.trim(); gModels = null; gIdx = 0; K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); checkLogin(); };
   $('pLogin').onclick = async () => {
     try { await puter.auth.signIn({ attempt_temp_user_creation: true }); }
     catch (e) { addMsg('err', 'Login do Puter não concluiu (' + (e?.error || e?.msg || e?.message || 'erro') + '). Sem problema: o Jarvis segue no modo livre.'); }
@@ -197,30 +200,45 @@
       return (await r.text()).trim();
     }
   }
-  let gModel = null;
-  async function pickGeminiModel() {
-    if (gModel) return gModel;
+  let gModels = null, gIdx = 0;
+  async function listGemini() {
+    if (gModels) return gModels;
+    let names = [];
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(K.gemini));
       const j = await r.json();
-      const ok = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map(m => m.name.replace('models/', '')).filter(n => /^gemini-[\d.]+-flash$/.test(n) || /^gemini-[\d.]+-flash-(lite|latest)$/.test(n) || n === 'gemini-flash-latest');
-      ok.sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]) || a.length - b.length);
-      gModel = ok[0] || 'gemini-flash-latest';
-    } catch { gModel = 'gemini-flash-latest'; }
-    return gModel;
+      names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.replace('models/', ''))
+        .filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n) || /^gemini-flash(-lite)?-latest$/.test(n));
+      const ver = n => parseFloat((n.match(/gemini-([\d.]+)/) || [0, 0])[1]);
+      names.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
+    } catch {}
+    for (const n of ['gemini-flash-latest', 'gemini-flash-lite-latest']) if (!names.includes(n)) names.push(n);
+    return (gModels = names);
   }
-  async function viaGemini(h) {
-    const model = await pickGeminiModel();
+  async function callGemini(model, h) {
     const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(K.gemini), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: h.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
-    const j = await r.json();
-    if (!r.ok) { gModel = null; throw new Error('Gemini: ' + (j.error?.message || r.status)); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error?.message || ('HTTP ' + r.status)); e.status = r.status; throw e; }
     const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-    if (!t) throw new Error('Gemini não respondeu (' + (j.candidates?.[0]?.finishReason || 'vazio') + ')');
+    if (!t) { const e = new Error('resposta vazia (' + (j.candidates?.[0]?.finishReason || '?') + ')'); e.status = 0; throw e; }
     return t;
+  }
+  async function viaGemini(h) {
+    const list = await listGemini();
+    let last;
+    for (let k = 0; k < list.length; k++) {
+      const i = (gIdx + k) % list.length;
+      try { const t = await callGemini(list[i], h); gIdx = i; return t; }
+      catch (e) {
+        last = e;
+        if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙. (' + e.message + ')');
+      }
+    }
+    throw new Error('Gemini ocupado em todos os modelos grátis agora. Tente de novo em 1 minuto. (' + (last?.message || '') + ')');
   }
   const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
   const askGPT = h => isLogged() ? viaPuter(K.gpt || 'gpt-5-nano', h) : viaFree('openai', h);

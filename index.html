@@ -220,14 +220,22 @@
       const ver = n => parseFloat((n.match(/gemini-([\d.]+)/) || [0, 0])[1]);
       names.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
     } catch {}
-    for (const n of ['gemini-flash-latest', 'gemini-flash-lite-latest']) if (!names.includes(n)) names.push(n);
+    names = ['gemini-flash-latest', 'gemini-flash-lite-latest', ...names.filter(n => !/latest/.test(n))];
     return (gModels = names);
   }
   async function callGemini(model, h) {
-    const r = await gFetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: h.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
+    const base = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: h.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) });
+    const urlKey = base + '?key=' + encodeURIComponent(K.gemini);
+    const ways = [
+      () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': K.gemini }, body }),
+      () => fetch(urlKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+      () => fetch(urlKey, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body }),
+    ];
+    let r, netErr;
+    for (const w of ways) { try { r = await w(); break; } catch (e) { netErr = e; } }
+    if (!r) { const e = new Error('rede bloqueou (' + (netErr?.message || '') + ')'); e.status = 0; throw e; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(j.error?.message || ('HTTP ' + r.status)); e.status = r.status; throw e; }
     const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
@@ -244,10 +252,10 @@
       catch (e) {
         log.push(m.replace('gemini-', '') + ': ' + (e.status ? e.status + ' ' : '') + String(e.message).slice(0, 60));
         if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙.\n' + log.join('\n'));
-        if (e.status === 429 || e.status === 503) await sleep(1200);
+        if (e.status === 429 || e.status === 503 || e.status === 0) await sleep(1200);
       }
     }
-    throw new Error('Gemini não respondeu.\n' + gDiag + '\n' + log.join('\n'));
+    throw new Error('Gemini não respondeu.\n' + gDiag + (/; wv\)|Version\/[\d.]+ Chrome/.test(navigator.userAgent) ? '\nNavegador interno detectado: abra no app Chrome.' : '') + '\n' + log.join('\n'));
   }
   const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
   const askGPT = h => isLogged() ? viaPuter(K.gpt || 'gpt-5-nano', h) : viaFree('openai', h);

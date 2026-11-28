@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02070d">
+<title>J.A.R.V.I.S.</title>
+<script src="https://js.puter.com/v2/"></script>
+<style>
+  :root{--bg:#02070d;--c:#3fd8ff;--c2:#1b8fb8;--dim:#0d2a38;--txt:#cfefff;--gpt:#5cf2a6;--claude:#ffb15c;--err:#ff5c6c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+  body{display:grid;grid-template-rows:auto 1fr auto;height:100dvh;
+       background:radial-gradient(ellipse at 50% 35%,#062033 0%,var(--bg) 65%)}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;
+       background:repeating-linear-gradient(0deg,rgba(63,216,255,.03) 0 1px,transparent 1px 3px)}
+  header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;
+       font-size:11px;letter-spacing:.2em;color:var(--c2);text-transform:uppercase;gap:8px;flex-wrap:wrap}
+  header b{color:var(--c);font-size:14px;letter-spacing:.35em}
+  .dots{display:flex;gap:12px}
+  .dot{display:flex;align-items:center;gap:5px}
+  .dot i{width:7px;height:7px;border-radius:50%;background:#333}
+  .dot.on.gpt i{background:var(--gpt);box-shadow:0 0 8px var(--gpt)}
+  .dot.on.claude i{background:var(--claude);box-shadow:0 0 8px var(--claude)}
+  main{display:grid;grid-template-rows:minmax(220px,42%) 1fr;min-height:0}
+  #stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+  canvas{width:100%;height:100%;display:block}
+  #state{position:absolute;bottom:6px;font-size:11px;letter-spacing:.3em;color:var(--c);text-transform:uppercase}
+  #log{overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:10px;
+       mask-image:linear-gradient(transparent,#000 24px)}
+  .msg{max-width:780px;width:100%;margin:0 auto;padding:10px 14px;border-left:2px solid var(--dim);
+       background:rgba(13,42,56,.35);font-size:15px;line-height:1.5;white-space:pre-wrap}
+  .msg.user{border-color:var(--c2);color:#9fd4ea}
+  .msg .tag{display:block;font-size:10px;letter-spacing:.2em;margin-bottom:4px;text-transform:uppercase}
+  .msg.gpt{border-color:var(--gpt)} .msg.gpt .tag{color:var(--gpt)}
+  .msg.claude{border-color:var(--claude)} .msg.claude .tag{color:var(--claude)}
+  .msg.err{border-color:var(--err);color:var(--err)}
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:780px;width:100%;margin:0 auto}
+  .duel .msg{margin:0}
+  @media(max-width:640px){.duel{grid-template-columns:1fr}}
+  footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--dim);
+       display:flex;flex-direction:column;gap:8px;background:rgba(2,7,13,.85)}
+  .row{display:flex;gap:8px;align-items:center;max-width:780px;width:100%;margin:0 auto}
+  .modes{display:flex;gap:4px;flex-wrap:wrap}
+  .modes button,.tog{background:transparent;border:1px solid var(--dim);color:var(--c2);padding:6px 10px;
+       font-size:11px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:2px}
+  .modes button.active{border-color:var(--c);color:var(--c);box-shadow:inset 0 0 10px rgba(63,216,255,.2)}
+  .tog.on{border-color:var(--c);color:var(--c)}
+  .spacer{flex:1}
+  input[type=text]{flex:1;background:rgba(13,42,56,.5);border:1px solid var(--dim);color:var(--txt);
+       padding:12px;font-size:16px;border-radius:2px;outline:none;min-width:0}
+  input[type=text]:focus{border-color:var(--c2)}
+  #mic{width:52px;height:52px;border-radius:50%;border:2px solid var(--c);background:transparent;color:var(--c);
+       cursor:pointer;display:grid;place-items:center;flex-shrink:0;transition:.2s}
+  #mic.live{background:var(--c);color:var(--bg);box-shadow:0 0 24px var(--c)}
+  #mic svg{width:22px;height:22px}
+  header{flex-wrap:nowrap} header b{font-size:13px;letter-spacing:.25em}
+  #clock{display:none} @media(min-width:640px){#clock{display:inline}}
+  .modes button,.tog{padding:6px 8px;font-size:10px}
+  #cfg{position:fixed;inset:0;background:rgba(2,7,13,.96);display:none;flex-direction:column;gap:12px;padding:24px 18px;z-index:9;overflow:auto}
+  #cfg.open{display:flex} #cfg h2{color:var(--c);letter-spacing:.3em;font-size:14px}
+  #cfg label{font-size:11px;letter-spacing:.15em;color:var(--c2);text-transform:uppercase;display:flex;flex-direction:column;gap:6px}
+  #cfg input{background:rgba(13,42,56,.5);border:1px solid var(--dim);color:var(--txt);padding:12px;font-size:15px;border-radius:2px}
+  #cfg p{font-size:12px;color:#7fb0c4;line-height:1.5}
+  #cfg .btns{display:flex;gap:8px} #cfg .btns button{flex:1;padding:14px;font-weight:700;border:1px solid var(--c);background:transparent;color:var(--c);border-radius:2px}
+  #cfg .btns button.pri{background:var(--c);color:var(--bg)}
+  #send{background:var(--c2);border:none;color:var(--bg);padding:0 16px;height:46px;font-weight:700;cursor:pointer;border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+  <b>J.A.R.V.I.S.</b>
+  <div class="dots">
+    <span class="dot gpt" id="dGpt"><i></i>GPT</span>
+    <span class="dot claude" id="dClaude"><i></i>Claude</span>
+  </div>
+  <span id="clock">--:--</span><button class="tog" id="tCfg" title="Configurar">⚙</button>
+</header>
+
+<main>
+  <div id="stage"><canvas id="orb"></canvas><div id="state">Inicializando</div></div>
+  <div id="log"></div>
+</main>
+
+<footer>
+  <div class="row">
+    <div class="modes" id="modes">
+      <button data-m="auto" class="active" title="Escolhe a IA pelo tipo de pergunta">Auto</button>
+      <button data-m="gpt">GPT</button>
+      <button data-m="claude">Claude</button>
+      <button data-m="duelo" title="As duas respondem lado a lado (custa o dobro)">Duelo</button>
+    </div>
+    <span class="spacer"></span>
+    <button class="tog on" id="tVoice" title="Ler respostas em voz alta">Voz</button>
+    <button class="tog" id="tWake" title="Escuta contínua: diga 'Jarvis, ...'">Wake</button>
+    <button class="tog" id="tClear" title="Limpar conversa">Limpar</button>
+  </div>
+  <div class="row">
+    <button id="mic" aria-label="Falar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg></button>
+    <input type="text" id="inp" placeholder="Fale ou digite um comando…" autocomplete="off">
+    <button id="send">▶</button>
+  </div>
+</footer>
+
+<div id="cfg">
+  <h2>CONFIGURAÇÃO</h2>
+  <p id="pStat">Verificando conta Puter…</p>
+  <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
+  <label>Modelo GPT<input id="mO" type="text" placeholder="gpt-5-nano"></label>
+  <label>Modelo Claude<input id="mA" type="text" placeholder="claude-sonnet-4-5"></label>
+  <p>Sem chave de API: o uso é descontado da cota grátis da sua conta Puter. Se a cota acabar, o Puter avisa e pede recarga. Não mande dados confidenciais da empresa.</p>
+  <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
+</div>
+<script>
+(() => {
+  // ---------- Estado ----------
+  const S = { mode: 'auto', voice: true, wake: false, busy: false, phase: 'idle', history: [], token: '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem('jarvis') || '{}');
+    Object.assign(S, { mode: saved.mode || 'auto', voice: saved.voice ?? true, history: saved.history || [], token: saved.token || '' });
+  } catch {}
+  const save = () => { try { localStorage.setItem('jarvis', JSON.stringify({ mode: S.mode, voice: S.voice, history: S.history.slice(-30), token: S.token })); } catch {} };
+
+  const $ = id => document.getElementById(id);
+  const log = $('log'), stateEl = $('state');
+  const LABEL = { idle: 'Em espera', listen: 'Ouvindo', think: 'Processando', speak: 'Respondendo', wake: 'Aguardando "Jarvis"' };
+  const setPhase = p => { S.phase = p; stateEl.textContent = LABEL[p] || p; };
+
+  // ---------- Relógio ----------
+  const tick = () => $('clock').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  tick(); setInterval(tick, 10000);
+
+  // ---------- Conta Puter + modelos ----------
+  const K = (() => { try { return JSON.parse(localStorage.getItem('jarvis_models') || '{}'); } catch { return {}; } })();
+  const saveK = () => { try { localStorage.setItem('jarvis_models', JSON.stringify(K)); } catch {} };
+  let logged = false;
+  async function checkLogin() {
+    try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
+    let name = '';
+    if (logged) { try { name = (await puter.auth.getUser()).username; } catch {} }
+    $('pStat').textContent = logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + '.' : 'Não conectado. Toque em "Entrar no Puter" (conta grátis).';
+    $('pLogin').style.display = logged ? 'none' : '';
+    $('dGpt').classList.toggle('on', logged); $('dClaude').classList.toggle('on', logged);
+    return logged;
+  }
+  const cfg = $('cfg');
+  function openCfg() { $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
+  $('tCfg').onclick = openCfg; $('cfgClose').onclick = () => cfg.classList.remove('open');
+  $('cfgSave').onclick = () => { K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); };
+  $('pLogin').onclick = async () => { try { await puter.auth.signIn(); } catch (e) { addMsg('err', 'Login cancelado: ' + (e.message || e)); } checkLogin(); };
+  window.addEventListener('load', () => { if (!window.puter) addMsg('err', 'Não carregou o Puter.js. Verifique a internet.'); else checkLogin().then(ok => { if (!ok) setTimeout(openCfg, 400); }); });
+
+  // ---------- Motores via Puter ----------
+  const SYSTEM = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
+  const CLAUDE_HINTS = /\b(analis|anális|relat[oó]rio|planilha|c[oó]digo|programa|revis|escrev|redij|e-?mail|resum|estrat[eé]g|plano|compar|explique|document|sap|estoque|invent[aá]rio|kpi|dashboard)/i;
+  const pickEngine = t => CLAUDE_HINTS.test(t) ? 'claude' : 'gpt';
+  function textOf(r) {
+    if (typeof r === 'string') return r;
+    const c = r?.message?.content;
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(x => x.text || '').join('');
+    return r?.text || String(r);
+  }
+  async function viaPuter(model, h) {
+    if (!window.puter) throw new Error('Puter.js não carregou');
+    let r;
+    try { r = await puter.ai.chat([{ role: 'system', content: SYSTEM }, ...h], { model }); }
+    catch (e) { throw new Error(e?.error?.message || e?.message || (typeof e === 'string' ? e : JSON.stringify(e))); }
+    if (r && r.success === false) throw new Error(r.error?.message || 'erro no Puter');
+    return textOf(r).trim();
+  }
+  const askGPT = h => viaPuter(K.gpt || 'gpt-5-nano', h);
+  const askClaude = h => viaPuter(K.claude || 'claude-sonnet-4-5', h);
+  function cleanHist(raw) { const h = raw.slice(-20).map(({ role, content }) => ({ role, content })); while (h.length && h[0].role !== 'user') h.shift(); return h; }
+  async function route(mode, history) {
+    const h = cleanHist(history), last = h[h.length - 1].content;
+    if (mode === 'duelo') {
+      const [g, c] = await Promise.allSettled([askGPT(h), askClaude(h)]);
+      return [{ engine: 'gpt', text: g.status === 'fulfilled' ? g.value : 'Erro: ' + g.reason.message },
+              { engine: 'claude', text: c.status === 'fulfilled' ? c.value : 'Erro: ' + c.reason.message }];
+    }
+    const e = mode === 'gpt' || mode === 'claude' ? mode : pickEngine(last);
+    try { return [{ engine: e, text: await (e === 'claude' ? askClaude(h) : askGPT(h)) }]; }
+    catch (err) {
+      const o = e === 'claude' ? 'gpt' : 'claude';
+      if (mode !== 'auto') throw err;
+      return [{ engine: o, text: await (o === 'claude' ? askClaude(h) : askGPT(h)) }];
+    }
+  }
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') setTimeout(() => addMsg('err', 'Aberto como arquivo local: o login do Puter e o microfone exigem https. Publique no GitHub Pages.'), 300);
+
+  // ---------- Mensagens ----------
+  function addMsg(kind, text, engine) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (engine || kind);
+    if (engine) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = engine === 'gpt' ? 'GPT' : 'Claude'; d.appendChild(t); }
+    d.appendChild(document.createTextNode(text));
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function addDuel(answers) {
+    const w = document.createElement('div'); w.className = 'duel';
+    answers.forEach(a => { const d = addMsg('a', a.text, a.engine); w.appendChild(d); });
+    log.appendChild(w); log.scrollTop = log.scrollHeight;
+  }
+  S.history.forEach(m => addMsg(m.role === 'user' ? 'user' : 'a', m.content, m.role === 'user' ? null : (m.engine || 'gpt')));
+
+  // ---------- Envio ----------
+  async function ask(text) {
+    text = text.trim(); if (!text || S.busy) return;
+    S.busy = true; stopSpeak(); setPhase('think');
+    addMsg('user', text);
+    S.history.push({ role: 'user', content: text });
+    try {
+      const j = { answers: await route(S.mode, S.history) };
+      if (j.answers.length > 1) {
+        addDuel(j.answers);
+        // No duelo, guarda as duas no histórico como uma resposta só
+        S.history.push({ role: 'assistant', engine: 'gpt', content: j.answers.map(a => `[${a.engine}] ${a.text}`).join('\n\n') });
+        speak(j.answers.find(a => a.engine === 'claude')?.text || j.answers[0].text);
+      } else {
+        const a = j.answers[0];
+        addMsg('a', a.text, a.engine);
+        S.history.push({ role: 'assistant', engine: a.engine, content: a.text });
+        speak(a.text);
+      }
+    } catch (e) {
+      S.history.pop();
+      addMsg('err', 'Falha: ' + e.message); setPhase('idle');
+    } finally { S.busy = false; save(); }
+  }
+  $('send').onclick = () => { ask($('inp').value); $('inp').value = ''; };
+  $('inp').onkeydown = e => { if (e.key === 'Enter') $('send').onclick(); };
+
+  // ---------- Voz: saída ----------
+  let ptVoice = null;
+  const pickVoice = () => { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /pt-BR/i.test(x.lang) && /male|daniel|ricardo|antonio/i.test(x.name)) || v.find(x => /pt-BR/i.test(x.lang)) || null; };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function speak(text) {
+    if (!S.voice || !('speechSynthesis' in window)) { setPhase(S.wake ? 'wake' : 'idle'); return; }
+    stopSpeak();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*#_`>\[\]]/g, ''));
+    u.lang = 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 1.05; u.pitch = 0.9;
+    u.onstart = () => setPhase('speak');
+    u.onend = u.onerror = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
+    if (S.wake) stopRec();
+    speechSynthesis.speak(u);
+  }
+  function stopSpeak() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+  // ---------- Voz: entrada ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, recOn = false;
+  if (SR) {
+    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true;
+    rec.onresult = e => {
+      let fin = '', tmp = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript));
+      $('inp').value = fin || tmp;
+      if (!fin) return;
+      if (S.wake) {
+        const m = fin.match(/\bjarvis\b[,\s]*(.*)/i);
+        if (m && m[1].trim()) { $('inp').value = ''; ask(m[1]); }
+        else if (m) { speak('Pois não?'); }
+        else $('inp').value = '';
+      } else { $('inp').value = ''; ask(fin); }
+    };
+    rec.onend = () => { recOn = false; $('mic').classList.remove('live');
+      if (S.wake && S.phase !== 'speak' && !S.busy) setTimeout(startRec, 300);
+      else if (S.phase === 'listen') setPhase('idle'); };
+    rec.onerror = e => { if (e.error === 'not-allowed') { addMsg('err', 'Microfone bloqueado. Libere a permissão no navegador.'); S.wake = false; $('tWake').classList.remove('on'); } };
+  }
+  function startRec() { if (!rec || recOn) return; try { rec.continuous = S.wake; rec.start(); recOn = true; $('mic').classList.add('live'); setPhase(S.wake ? 'wake' : 'listen'); } catch {} }
+  function stopRec() { if (rec && recOn) { try { rec.stop(); } catch {} } }
+  $('mic').onclick = () => {
+    if (!rec) return addMsg('err', 'Reconhecimento de voz indisponível neste navegador. Use Chrome ou Edge.');
+    stopSpeak(); recOn ? stopRec() : startRec();
+  };
+
+  // ---------- Controles ----------
+  const modeBtns = [...document.querySelectorAll('#modes button')];
+  const paintModes = () => modeBtns.forEach(b => b.classList.toggle('active', b.dataset.m === S.mode));
+  modeBtns.forEach(b => b.onclick = () => { S.mode = b.dataset.m; paintModes(); save(); });
+  paintModes();
+  $('tVoice').classList.toggle('on', S.voice);
+  $('tVoice').onclick = () => { S.voice = !S.voice; $('tVoice').classList.toggle('on', S.voice); if (!S.voice) stopSpeak(); save(); };
+  $('tWake').onclick = () => {
+    if (!rec) return addMsg('err', 'Wake word exige Chrome ou Edge.');
+    S.wake = !S.wake; $('tWake').classList.toggle('on', S.wake);
+    stopRec(); if (S.wake) setTimeout(startRec, 300); else setPhase('idle');
+  };
+  $('tClear').onclick = () => { S.history = []; log.innerHTML = ''; save(); };
+
+  // ---------- Orbe (canvas) ----------
+  const cv = $('orb'), ctx = cv.getContext('2d');
+  let W, H, t = 0;
+  const fit = () => { const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1; W = cv.width = r.width * d; H = cv.height = r.height * d; };
+  addEventListener('resize', fit); fit();
+  const COLORS = { idle: '63,216,255', listen: '92,242,166', think: '255,177,92', speak: '63,216,255', wake: '27,143,184' };
+  function draw() {
+    t += 0.016; ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.28, col = COLORS[S.phase] || COLORS.idle;
+    const energy = S.phase === 'speak' ? 0.5 + 0.5 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.7))
+                 : S.phase === 'listen' ? 0.4 + 0.3 * Math.sin(t * 6) : S.phase === 'think' ? 0.6 : 0.15;
+    // halo
+    const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.6);
+    g.addColorStop(0, `rgba(${col},${0.25 + energy * 0.25})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // anéis giratórios
+    const rings = [[1.25, 1, 0.6, [40, 12]], [1.08, -1.6, 0.9, [4, 8]], [0.92, 0.7, 0.5, [90, 20]], [1.42, -0.4, 0.25, [2, 14]]];
+    rings.forEach(([k, sp, a, dash], i) => {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(t * sp * (S.phase === 'think' ? 3 : 1));
+      ctx.setLineDash(dash.map(x => x * devicePixelRatio)); ctx.strokeStyle = `rgba(${col},${a})`;
+      ctx.lineWidth = (i === 1 ? 3 : 1.5) * devicePixelRatio;
+      ctx.beginPath(); ctx.arc(0, 0, R * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    });
+    // núcleo com onda
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const a = (i / 120) * Math.PI * 2;
+      const w = 1 + energy * 0.12 * Math.sin(a * 6 + t * 5) + energy * 0.06 * Math.sin(a * 11 - t * 7);
+      const x = cx + Math.cos(a) * R * 0.62 * w, y = cy + Math.sin(a) * R * 0.62 * w;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(${col},0.12)`; ctx.fill();
+    ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2 * devicePixelRatio; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.18, 0, Math.PI * 2); ctx.fillStyle = `rgba(${col},${0.5 + energy * 0.5})`; ctx.fill();
+    requestAnimationFrame(draw);
+  }
+  draw(); setPhase('idle');
+})();
+</script>
+</body>
+</html>

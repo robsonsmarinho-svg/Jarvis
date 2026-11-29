@@ -10,6 +10,8 @@ Assistente de voz em português com GPT e Claude via [Puter.js](https://puter.co
 
 Opcional: **Entrar no Puter** no ⚙ usa GPT e Claude pela sua conta Puter.
 
+**📎 Anexos:** fotos (reduzidas automaticamente) e vídeos de até 18 MB, analisados pelo Gemini.
+
 Modos: **Auto** (análise/SAP/código → Claude, conversa → GPT), **GPT**, **Claude**, **Duelo** (as duas respondem).
 **Wake**: escuta contínua, diga "Jarvis, ...".
 

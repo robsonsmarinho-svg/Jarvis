@@ -147,7 +147,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-11-28-11';
+window.JARVIS_VERSION = '2026-11-28-12';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -300,6 +300,7 @@ window.JARVIS_VERSION = '2026-11-28-11';
       catch (e) {
         log.push(m.replace('gemini-', '') + ': ' + (e.status ? e.status + ' ' : '') + String(e.message).slice(0, 60));
         if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙.\n' + log.join('\n'));
+        if (e.status === 0 && att.length) throw new Error('O envio do anexo (' + (att.reduce((n, a) => n + a.size, 0) / 1048576).toFixed(1) + ' MB) não completou. Tente um arquivo menor ou uma internet mais estável.\n' + log.join('\n'));
         if (e.status === 429 || e.status === 503 || e.status === 0) await sleep(1200);
       }
     }
@@ -419,7 +420,7 @@ window.JARVIS_VERSION = '2026-11-28-11';
 
   // ---------- Anexos (foto/vídeo) ----------
   const ATT = [];
-  const MAX = 18 * 1024 * 1024;
+  const MAX = 13 * 1024 * 1024; // vira ~17 MB depois de codificado; o limite do Gemini é 20 MB por pedido
   const b64 = buf => { let s = '', a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
   async function shrinkImage(file) {
     const url = URL.createObjectURL(file);
@@ -448,9 +449,9 @@ window.JARVIS_VERSION = '2026-11-28-11';
       const kind = f.type.startsWith('video') ? 'video' : 'image';
       try {
         const total = ATT.reduce((n, a) => n + a.size, 0);
-        if (kind === 'video' && f.size > MAX) { addMsg('err', 'Vídeo grande demais (' + (f.size / 1048576).toFixed(0) + ' MB). O limite é 18 MB: grave um trecho curto, de até uns 20 segundos.'); continue; }
+        if (kind === 'video' && f.size > MAX) { addMsg('err', 'Vídeo grande demais (' + (f.size / 1048576).toFixed(0) + ' MB). O limite é 13 MB: grave um trecho de até uns 10 a 15 segundos, ou em resolução menor (720p).'); continue; }
         const r = kind === 'video' ? { mime: f.type || 'video/mp4', data: b64(await f.arrayBuffer()), size: f.size } : await shrinkImage(f);
-        if (total + r.size > MAX) { addMsg('err', 'Anexos somam mais de 18 MB. Mande menos arquivos por vez.'); continue; }
+        if (total + r.size > MAX) { addMsg('err', 'Anexos somam mais de 13 MB. Mande menos arquivos por vez.'); continue; }
         ATT.push({ ...r, kind, name: f.name || kind, url: URL.createObjectURL(f) });
       } catch (err) { addMsg('err', 'Não consegui ler ' + f.name + ': ' + err.message); }
     }

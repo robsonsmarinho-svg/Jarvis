@@ -90,6 +90,8 @@
   main{grid-template-rows:minmax(240px,46%) 1fr}
   .art #modes,.art #tWake,.art #tCfg,.art .dot.gpt,.art .dot.gem{display:none!important}
   .art .dot.claude{display:flex!important}
+  #gemLink{flex:0 0 auto;height:46px;min-width:42px;display:grid;place-items:center;border:1px solid #8ab4ff;color:#8ab4ff;border-radius:2px;text-decoration:none;font-weight:700}
+  #gemLink span{font-size:15px}
   #hint{font-size:11px;color:var(--c2);text-align:center;letter-spacing:.05em}
   #send{background:var(--c2);border:none;color:var(--bg);padding:0 16px;height:46px;font-weight:700;cursor:pointer;border-radius:2px}
 </style>
@@ -131,6 +133,7 @@
     <input type="file" id="file" accept="image/*,video/*" multiple hidden>
     <button id="mic" aria-label="Falar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg></button>
     <input type="text" id="inp" placeholder="Fale ou digite…" autocomplete="off">
+    <a id="gemLink" href="https://robsonsmarinho-svg.github.io/Jarvis/" target="_blank" rel="noopener" title="Perguntar ao Gemini (abre o Jarvis do GitHub)"><span>G</span></a>
     <button id="send">▶</button>
   </div>
 </footer>
@@ -503,6 +506,17 @@
     }
     e.target.value = ''; paintAtt(); $('inp').focus();
   };
+  // Ponte para o Gemini: o link leva a pergunta digitada (ou a última feita)
+  const GEM = 'https://robsonsmarinho-svg.github.io/Jarvis/';
+  function paintGem() {
+    const typed = $('inp').value.trim();
+    const lastQ = ([...S.history].reverse().find(m => m.role === 'user')?.content || '').replace(/ \[anexo:.*\]$/, '');
+    const q = (typed || lastQ).slice(0, 1500);
+    $('gemLink').href = q ? GEM + '?q=' + encodeURIComponent(q) : GEM;
+  }
+  $('inp').addEventListener('input', paintGem);
+  $('gemLink').addEventListener('pointerdown', paintGem);
+  setInterval(paintGem, 1500); paintGem();
   $('inp').onkeydown = e => { if (e.key === 'Enter') $('send').onclick(); };
 
   // ---------- Voz: saída ----------

@@ -147,14 +147,15 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-11-28-13';
+window.JARVIS_VERSION = '2026-11-28-14';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
     const m = (await r.text()).match(/JARVIS_VERSION = '([^']+)'/);
     if (m && m[1] !== window.JARVIS_VERSION && !sessionStorage.getItem('jv_' + m[1])) {
       sessionStorage.setItem('jv_' + m[1], '1');
-      location.replace(location.pathname + '?v=' + m[1]);
+      const sp = new URLSearchParams(location.search); sp.set('v', m[1]);
+      location.replace(location.pathname + '?' + sp.toString());
     }
   } catch {}
 })();
@@ -367,6 +368,15 @@ window.JARVIS_VERSION = '2026-11-28-13';
       return [{ engine: o, text: await (o === 'claude' ? askClaude(h) : askGPT(h)) }];
     }
   }
+  // Pergunta enviada pelo botão "Gemini" do Jarvis do Claude
+  window.addEventListener('load', () => {
+    const q = new URLSearchParams(location.search).get('q');
+    if (!q) return;
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    if (!K.gemini) { $('inp').value = q; addMsg('err', 'Pergunta recebida do Jarvis do Claude. Cole a chave do Gemini no ⚙ e toque em enviar.'); setTimeout(openCfg, 300); return; }
+    if (K.openrouter || isLogged()) { S.mode = 'gemini'; paintModes(); }
+    setTimeout(() => ask(q), 400);
+  });
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') setTimeout(() => addMsg('err', 'Aberto como arquivo local: o microfone exige https. Publique no GitHub Pages.'), 300);
 
   // ---------- Mensagens ----------

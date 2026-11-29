@@ -68,6 +68,7 @@
   #cfg .btns button.pri{background:var(--c);color:var(--bg)}
   html,body{max-width:100vw;overflow-x:hidden}
   header{padding:10px 12px;gap:6px} header b{flex:0 1 auto;white-space:nowrap} .dots{gap:8px;font-size:10px;letter-spacing:.08em;min-width:0;overflow:hidden} #tCfg{flex:0 0 auto;margin-left:auto}
+  body.gem .modes button:not([data-m=auto]){display:none}
   .dot.gem{display:none} body.gem .dot.gpt,body.gem .dot.claude{display:none} body.gem .dot.gem{display:flex} .dot.gem i{background:#8ab4ff;box-shadow:0 0 8px #8ab4ff}
   footer .row:first-child{flex-wrap:wrap;row-gap:6px} footer .row:first-child .spacer{display:none}
   .modes{flex:1 1 auto} .tog{flex:0 0 auto}
@@ -140,6 +141,20 @@
   <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
 </div>
 <script>
+// Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
+window.JARVIS_VERSION = '2026-11-28-10';
+(async () => {
+  try {
+    const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
+    const m = (await r.text()).match(/JARVIS_VERSION = '([^']+)'/);
+    if (m && m[1] !== window.JARVIS_VERSION && !sessionStorage.getItem('jv_' + m[1])) {
+      sessionStorage.setItem('jv_' + m[1], '1');
+      location.replace(location.pathname + '?v=' + m[1]);
+    }
+  } catch {}
+})();
+</script>
+<script>
 (() => {
   // ---------- Estado ----------
   const S = { mode: 'auto', voice: true, wake: false, busy: false, phase: 'idle', history: [], token: '' };
@@ -163,6 +178,7 @@
   const saveK = () => { try { localStorage.setItem('jarvis_models', JSON.stringify(K)); } catch {} };
   let logged = false;
   async function checkLogin() {
+    if (K.gemini && !isLogged()) { S.mode = 'auto'; try { paintModes(); } catch {} }
     document.body.classList.toggle('gem', !!K.gemini && !(window.puter && (() => { try { return puter.auth.isSignedIn(); } catch { return false; } })()));
     try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
     let name = '';
@@ -184,7 +200,9 @@
   window.addEventListener('load', () => { checkLogin(); if (!K.gemini && !isLogged()) setTimeout(openCfg, 500); });
 
   // ---------- Motores via Puter ----------
-  const SYSTEM = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
+  const SYSTEM_BASE = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
+  const SYSTEM_GEMINI = SYSTEM_BASE + ` Você roda sobre o modelo Gemini, do Google. Neste modo o GPT e o Claude NÃO estão conectados: se perguntarem, diga isso com clareza. Nunca afirme que consultou, viu ou falou com outra IA, sistema, arquivo ou tela que você não recebeu nesta conversa. Quando receber foto ou vídeo, descreva só o que dá para ver e diga quando algo não está claro.`;
+  let SYSTEM = SYSTEM_BASE;
   const CLAUDE_HINTS = /\b(analis|anális|relat[oó]rio|planilha|c[oó]digo|programa|revis|escrev|redij|e-?mail|resum|estrat[eé]g|plano|compar|explique|document|sap|estoque|invent[aá]rio|kpi|dashboard)/i;
   const pickEngine = t => CLAUDE_HINTS.test(t) ? 'claude' : 'gpt';
   function textOf(r) {
@@ -195,6 +213,7 @@
     return r?.text || String(r);
   }
   async function viaPuter(model, h) {
+    SYSTEM = SYSTEM_BASE;
     if (!window.puter) throw new Error('Puter.js não carregou');
     let r;
     try { r = await puter.ai.chat([{ role: 'system', content: SYSTEM }, ...h], { model }); }
@@ -261,6 +280,7 @@
     return t;
   }
   async function viaGemini(h, att = []) {
+    SYSTEM = SYSTEM_GEMINI;
     const list = await listGemini();
     const log = [];
     const tries = list.slice(0, 4);

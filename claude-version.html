@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04060a">
+<title>J.A.R.V.I.S.</title>
+<meta name="google" content="notranslate">
+
+<style>
+  :root{--bg:#04060a;--c:#ffb547;--c2:#c9822a;--dim:#3a2a14;--txt:#ffeccc;--gpt:#5cf2a6;--claude:#ffb15c;--err:#ff5c6c}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+  body{display:grid;grid-template-rows:auto 1fr auto;height:100dvh;
+       background:radial-gradient(ellipse at 50% 35%,#1c1206 0%,var(--bg) 65%)}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;
+       background:repeating-linear-gradient(0deg,rgba(255,181,71,.03) 0 1px,transparent 1px 3px)}
+  header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;
+       font-size:11px;letter-spacing:.2em;color:var(--c2);text-transform:uppercase;gap:8px;flex-wrap:wrap}
+  header b{color:var(--c);font-size:14px;letter-spacing:.35em}
+  .dots{display:flex;gap:12px}
+  .dot{display:flex;align-items:center;gap:5px}
+  .dot i{width:7px;height:7px;border-radius:50%;background:#333}
+  .dot.on.gpt i{background:var(--gpt);box-shadow:0 0 8px var(--gpt)}
+  .dot.on.claude i{background:var(--claude);box-shadow:0 0 8px var(--claude)}
+  main{display:grid;grid-template-rows:minmax(220px,42%) 1fr;min-height:0}
+  #stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+  canvas{width:100%;height:100%;display:block}
+  #state{position:absolute;bottom:6px;font-size:11px;letter-spacing:.3em;color:var(--c);text-transform:uppercase}
+  #log{overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:10px;
+       mask-image:linear-gradient(transparent,#000 24px)}
+  .msg{max-width:780px;width:100%;margin:0 auto;padding:10px 14px;border-left:2px solid var(--dim);
+       background:rgba(40,28,12,.35);font-size:15px;line-height:1.5;white-space:pre-wrap}
+  .msg.user{border-color:var(--c2);color:#ffd9a0}
+  .msg .tag{display:block;font-size:10px;letter-spacing:.2em;margin-bottom:4px;text-transform:uppercase}
+  .msg.gpt{border-color:var(--gpt)} .msg.gpt .tag{color:var(--gpt)}
+  .msg.claude{border-color:var(--claude)} .msg.claude .tag{color:var(--claude)}
+  .msg.gemini{border-color:#8ab4ff} .msg.gemini .tag{color:#8ab4ff}
+  .msg.err{border-color:var(--err);color:var(--err)}
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:780px;width:100%;margin:0 auto}
+  .duel .msg{margin:0}
+  @media(max-width:640px){.duel{grid-template-columns:1fr}}
+  footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--dim);
+       display:flex;flex-direction:column;gap:8px;background:rgba(2,7,13,.85)}
+  .row{display:flex;gap:8px;align-items:center;max-width:780px;width:100%;margin:0 auto}
+  .modes{display:flex;gap:4px;flex-wrap:wrap}
+  .modes button,.tog{background:transparent;border:1px solid var(--dim);color:var(--c2);padding:6px 10px;
+       font-size:11px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:2px}
+  .modes button.active{border-color:var(--c);color:var(--c);box-shadow:inset 0 0 10px rgba(255,181,71,.2)}
+  .tog.on{border-color:var(--c);color:var(--c)}
+  .spacer{flex:1}
+  input[type=text]{flex:1;background:rgba(40,28,12,.5);border:1px solid var(--dim);color:var(--txt);
+       padding:12px;font-size:16px;border-radius:2px;outline:none;min-width:0}
+  input[type=text]:focus{border-color:var(--c2)}
+  #mic{width:52px;height:52px;border-radius:50%;border:2px solid var(--c);background:transparent;color:var(--c);
+       cursor:pointer;display:grid;place-items:center;flex-shrink:0;transition:.2s}
+  #mic.live{background:var(--c);color:var(--bg);box-shadow:0 0 24px var(--c)}
+  #mic svg{width:22px;height:22px}
+  header{flex-wrap:nowrap} header b{font-size:13px;letter-spacing:.25em}
+  #clock{display:none} @media(min-width:640px){#clock{display:inline}}
+  .modes button,.tog{padding:6px 8px;font-size:10px}
+  #cfg{position:fixed;inset:0;background:rgba(2,7,13,.96);display:none;flex-direction:column;gap:12px;padding:24px 18px;z-index:9;overflow:auto}
+  #cfg.open{display:flex} #cfg h2{color:var(--c);letter-spacing:.3em;font-size:14px}
+  #cfg label{font-size:11px;letter-spacing:.15em;color:var(--c2);text-transform:uppercase;display:flex;flex-direction:column;gap:6px}
+  #cfg input{background:rgba(40,28,12,.5);border:1px solid var(--dim);color:var(--txt);padding:12px;font-size:15px;border-radius:2px}
+  #cfg a{color:var(--c)} #cfg input{width:100%!important} #cfg p{font-size:12px;color:#d9b57a;line-height:1.5}
+  #cfg .btns{display:flex;gap:8px} #cfg .btns button{flex:1;padding:14px;font-weight:700;border:1px solid var(--c);background:transparent;color:var(--c);border-radius:2px}
+  #cfg .btns button.pri{background:var(--c);color:var(--bg)}
+  html,body{max-width:100vw;overflow-x:hidden}
+  header{padding:10px 12px;gap:6px} header b{flex:0 1 auto;white-space:nowrap} .dots{gap:8px;font-size:10px;letter-spacing:.08em;min-width:0;overflow:hidden} #tCfg{flex:0 0 auto;margin-left:auto}
+  body.gem .modes button:not([data-m=auto]){display:none}
+  .modes button[data-m=gemini]{display:none} body.hasgem .modes button[data-m=gemini]{display:inline-block}
+  .dot.gem{display:none} body.gem .dot.gpt,body.gem .dot.claude{display:none} body.gem .dot.gem{display:flex} .dot.gem i{background:#8ab4ff;box-shadow:0 0 8px #8ab4ff}
+  footer .row:first-child{flex-wrap:wrap;row-gap:6px} footer .row:first-child .spacer{display:none}
+  .modes{flex:1 1 auto} .tog{flex:0 0 auto}
+  #clip{width:46px;height:46px;border-radius:50%;border:1px solid var(--c2);background:transparent;color:var(--c);display:grid;place-items:center;flex-shrink:0;cursor:pointer}
+  #clip svg{width:20px;height:20px}
+  #att{display:none;gap:8px;max-width:780px;width:100%;margin:0 auto;overflow-x:auto}
+  #att.on{display:flex}
+  .chip{position:relative;flex:0 0 auto;width:64px;height:64px;border:1px solid var(--c2);border-radius:4px;overflow:hidden;background:#000}
+  .chip img,.chip video{width:100%;height:100%;object-fit:cover}
+  .chip b{position:absolute;top:0;right:0;width:22px;height:22px;background:rgba(0,0,0,.75);color:#fff;display:grid;place-items:center;font-size:14px;cursor:pointer}
+  .chip i{position:absolute;bottom:0;left:0;right:0;font-size:9px;background:rgba(0,0,0,.6);color:var(--c);text-align:center;font-style:normal}
+  .msg .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .msg .thumbs img,.msg .thumbs video{max-width:120px;max-height:120px;border:1px solid var(--dim);border-radius:3px}
+  footer .row{gap:6px} footer .row:first-child .modes{flex:1 1 100%}
+  input[type=text]{width:0}
+  #mic{width:48px;height:48px} #clip{width:42px;height:42px} #send{flex:0 0 auto;padding:0 14px!important}
+  header{display:flex;flex-wrap:nowrap} header>*{min-width:0} #tCfg{padding:6px 10px}
+  main{grid-template-rows:minmax(240px,46%) 1fr}
+  .art #modes,.art #tWake,.art #tCfg,.art .dot.gpt,.art .dot.gem{display:none!important}
+  .art .dot.claude{display:flex!important}
+  #hint{font-size:11px;color:var(--c2);text-align:center;letter-spacing:.05em}
+  #send{background:var(--c2);border:none;color:var(--bg);padding:0 16px;height:46px;font-weight:700;cursor:pointer;border-radius:2px}
+</style>
+</head>
+<body class="art">
+<header>
+  <b>J.A.R.V.I.S.</b>
+  <div class="dots">
+    <span class="dot gpt" id="dGpt"><i></i>GPT</span>
+    <span class="dot claude on" id="dClaude"><i></i>Claude</span>
+    <span class="dot gem"><i></i>Gemini</span>
+  </div>
+  <span id="clock">--:--</span><button class="tog" id="tCfg" title="Configurar">⚙</button>
+</header>
+
+<main>
+  <div id="stage"><canvas id="orb"></canvas><div id="state">Inicializando</div></div>
+  <div id="log"></div>
+</main>
+
+<footer>
+  <div class="row">
+    <div class="modes" id="modes">
+      <button data-m="auto" class="active" title="Escolhe a IA pelo tipo de pergunta">Auto</button>
+      <button data-m="gpt">GPT</button>
+      <button data-m="claude">Claude</button>
+      <button data-m="gemini" title="Gemini grátis">Gemini</button>
+      <button data-m="duelo" title="As duas respondem lado a lado (custa o dobro)">Duelo</button>
+    </div>
+    <span class="spacer"></span>
+    <button class="tog on" id="tVoice" title="Ler respostas em voz alta">Voz</button>
+    <button class="tog" id="tWake" title="Escuta contínua: diga 'Jarvis, ...'">Wake</button>
+    <button class="tog" id="tClear" title="Limpar conversa">Limpar</button>
+  </div>
+  <div id="hint"></div>
+  <div id="att"></div>
+  <div class="row">
+    <button id="clip" aria-label="Anexar foto ou vídeo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/></svg></button>
+    <input type="file" id="file" accept="image/*,video/*" multiple hidden>
+    <button id="mic" aria-label="Falar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg></button>
+    <input type="text" id="inp" placeholder="Fale ou digite…" autocomplete="off">
+    <button id="send">▶</button>
+  </div>
+</footer>
+
+<div id="cfg">
+  <h2>CONFIGURAÇÃO</h2>
+  <label>Chave do OpenRouter (GPT + Claude, pago por uso)<input id="kR" type="password" placeholder="sk-or-..." autocomplete="off"></label>
+  <p>Crie em <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a> depois de colocar crédito (ex.: US$ 10, sem recarga automática). Com ela, os botões GPT, Claude e Duelo usam os modelos de verdade.</p>
+  <p id="rStat"></p>
+  <label>Chave do Gemini (grátis)<input id="kG" type="password" placeholder="AIza..." autocomplete="off"></label>
+  <p>Crie em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> com sua conta Google, toque em "Criar chave de API", copie e cole aqui. Não precisa de cartão. A chave fica salva só neste celular.</p>
+  <p id="pStat">Verificando conta Puter…</p>
+  <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
+  <label>Modelo GPT (opcional)<input id="mO" type="text" placeholder="automático"></label>
+  <label>Modelo Claude (opcional)<input id="mA" type="text" placeholder="automático"></label>
+  <p>Ordem de uso: OpenRouter (se tiver chave) → Puter (se entrou) → Gemini. Vídeos vão sempre para o Gemini. As chaves ficam só neste aparelho. Não mande dados confidenciais da empresa.</p>
+  <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
+</div>
+<script>window.__ART = true;</script>
+<script>
+(() => {
+  // ---------- Estado ----------
+  const S = { mode: 'auto', voice: true, wake: false, busy: false, phase: 'idle', history: [], token: '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem('jarvis') || '{}');
+    Object.assign(S, { mode: saved.mode || 'auto', voice: saved.voice ?? true, history: saved.history || [], token: saved.token || '' });
+  } catch {}
+  const save = () => { try { localStorage.setItem('jarvis', JSON.stringify({ mode: S.mode, voice: S.voice, history: S.history.slice(-30), token: S.token })); } catch {} };
+
+  const $ = id => document.getElementById(id);
+  const log = $('log'), stateEl = $('state');
+  const LABEL = { idle: 'Em espera', listen: 'Ouvindo', think: 'Processando', speak: 'Respondendo', wake: 'Aguardando "Jarvis"' };
+  const setPhase = p => { S.phase = p; stateEl.textContent = LABEL[p] || p; };
+
+  // ---------- Relógio ----------
+  const tick = () => $('clock').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  tick(); setInterval(tick, 10000);
+
+  // ---------- Conta Puter + modelos ----------
+  const K = (() => { try { return JSON.parse(localStorage.getItem('jarvis_models') || '{}'); } catch { return {}; } })();
+  const saveK = () => { try { localStorage.setItem('jarvis_models', JSON.stringify(K)); } catch {} };
+  let logged = false;
+  async function checkLogin() {
+    const pl = (() => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } })();
+    const geminiOnly = !!K.gemini && !K.openrouter && !pl;
+    if (geminiOnly && S.mode !== 'auto') { S.mode = 'auto'; try { paintModes(); } catch {} }
+    document.body.classList.toggle('gem', geminiOnly);
+    document.body.classList.toggle('hasgem', !!K.gemini && !geminiOnly);
+    if (K.openrouter) orPick().then(m => { $('rStat').textContent = 'OpenRouter ativo · GPT: ' + m.gpt + ' · Claude: ' + m.claude; }).catch(() => {});
+    else $('rStat').textContent = '';
+    try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
+    let name = '';
+    if (logged) { try { name = (await puter.auth.getUser()).username; } catch {} }
+    $('pStat').textContent = K.openrouter ? 'GPT e Claude pelo OpenRouter.' + (K.gemini ? ' Gemini grátis também disponível (e para vídeos).' : '') : !logged && K.gemini ? 'Usando o Gemini (chave salva). O Puter é opcional.' : logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + ': GPT e Claude completos.' : 'Modo livre (sem login): já funciona. O login no Puter é opcional e libera mais modelos.';
+    $('pLogin').style.display = logged ? 'none' : '';
+    $('dGpt').classList.add('on'); $('dClaude').classList.add('on');
+    return logged;
+  }
+  const cfg = $('cfg');
+  function openCfg() { $('kR').value = K.openrouter || ''; $('kG').value = K.gemini || ''; $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
+  $('tCfg').onclick = openCfg; $('cfgClose').onclick = () => cfg.classList.remove('open');
+  $('cfgSave').onclick = () => { K.openrouter = $('kR').value.trim(); orModels = null; K.gemini = $('kG').value.trim(); gModels = null; gIdx = 0; K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); checkLogin(); };
+  $('pLogin').onclick = async () => {
+    try { await puter.auth.signIn({ attempt_temp_user_creation: true }); }
+    catch (e) { addMsg('err', 'Login do Puter não concluiu (' + (e?.error || e?.msg || e?.message || 'erro') + '). Sem problema: o Jarvis segue no modo livre.'); }
+    checkLogin();
+  };
+  window.addEventListener('load', () => { if (!window.__ART) { checkLogin(); if (!K.gemini && !K.openrouter && !isLogged()) setTimeout(openCfg, 500); } });
+
+  // ---------- Motores via Puter ----------
+  const SYSTEM_BASE = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
+  const SYSTEM_GEMINI = SYSTEM_BASE + ` Você roda sobre o modelo Gemini, do Google. Neste modo o GPT e o Claude NÃO estão conectados: se perguntarem, diga isso com clareza. Nunca afirme que consultou, viu ou falou com outra IA, sistema, arquivo ou tela que você não recebeu nesta conversa. Quando receber foto ou vídeo, descreva só o que dá para ver e diga quando algo não está claro.`;
+  let SYSTEM = SYSTEM_BASE;
+  const CLAUDE_HINTS = /\b(analis|anális|relat[oó]rio|planilha|c[oó]digo|programa|revis|escrev|redij|e-?mail|resum|estrat[eé]g|plano|compar|explique|document|sap|estoque|invent[aá]rio|kpi|dashboard)/i;
+  const pickEngine = t => CLAUDE_HINTS.test(t) ? 'claude' : 'gpt';
+  function textOf(r) {
+    if (typeof r === 'string') return r;
+    const c = r?.message?.content;
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(x => x.text || '').join('');
+    return r?.text || String(r);
+  }
+  async function viaPuter(model, h) {
+    SYSTEM = SYSTEM_BASE;
+    if (!window.puter) throw new Error('Puter.js não carregou');
+    let r;
+    try { r = await puter.ai.chat([{ role: 'system', content: SYSTEM }, ...h], { model }); }
+    catch (e) { throw new Error(e?.error?.message || e?.message || (typeof e === 'string' ? e : JSON.stringify(e))); }
+    if (r && r.success === false) throw new Error(r.error?.message || 'erro no Puter');
+    return textOf(r).trim();
+  }
+  async function viaFree(model, h) {
+    const msgs = [{ role: 'system', content: SYSTEM }, ...h];
+    try {
+      const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: msgs, private: true }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); const t = j?.choices?.[0]?.message?.content;
+      if (t) return t.trim();
+      throw new Error('resposta vazia');
+    } catch (e) {
+      const last = h[h.length - 1].content;
+      const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent(last) + '?model=' + model + '&private=true&system=' + encodeURIComponent(SYSTEM));
+      if (!r.ok) throw new Error('serviço grátis indisponível (' + r.status + '). Tente de novo em 15 segundos.');
+      return (await r.text()).trim();
+    }
+  }
+  let gModels = null, gIdx = 0, gDiag = '';
+  // Envia a chave pelo cabeçalho (recomendado); se a rede recusar, tenta pela URL
+  async function gFetch(url, opt = {}) {
+    try { return await fetch(url, { ...opt, headers: { ...(opt.headers || {}), 'x-goog-api-key': K.gemini } }); }
+    catch (e) { return await fetch(url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(K.gemini), opt); }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function listGemini() {
+    if (gModels) return gModels;
+    let names = [];
+    try {
+      const r = await gFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200');
+      const j = await r.json();
+      gDiag = 'lista ' + r.status + ' (' + ((j.models || []).length) + ' modelos)';
+      names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.replace('models/', ''))
+        .filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n) || /^gemini-flash(-lite)?-latest$/.test(n));
+      const ver = n => parseFloat((n.match(/gemini-([\d.]+)/) || [0, 0])[1]);
+      names.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
+    } catch {}
+    names = ['gemini-flash-latest', 'gemini-flash-lite-latest', ...names.filter(n => !/latest/.test(n))];
+    return (gModels = names);
+  }
+  async function callGemini(model, h, att = []) {
+    const base = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: h.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }, ...(i === h.length - 1 ? att.map(a => ({ inlineData: { mimeType: a.mime, data: a.data } })) : [])] })) });
+    const urlKey = base + '?key=' + encodeURIComponent(K.gemini);
+    const ways = [
+      () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': K.gemini }, body }),
+      () => fetch(urlKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+    ];
+    let r, netErr;
+    for (const w of ways) { try { r = await w(); break; } catch (e) { netErr = e; } }
+    if (!r) { const e = new Error('rede bloqueou (' + (netErr?.message || '') + ')'); e.status = 0; throw e; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error?.message || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    const t = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+    if (!t) { const e = new Error('resposta vazia (' + (j.candidates?.[0]?.finishReason || '?') + ')'); e.status = 0; throw e; }
+    return t;
+  }
+  async function viaGemini(h, att = []) {
+    SYSTEM = SYSTEM_GEMINI;
+    const list = await listGemini();
+    const log = [];
+    const tries = list.slice(0, 2);
+    for (let k = 0; k < tries.length; k++) {
+      const i = (gIdx + k) % list.length, m = list[i];
+      try { const t = await callGemini(m, h, att); gIdx = i; return t; }
+      catch (e) {
+        log.push(m.replace('gemini-', '') + ': ' + (e.status ? e.status + ' ' : '') + String(e.message).slice(0, 60));
+        if (e.status === 400 || e.status === 401 || e.status === 403) throw new Error('Gemini recusou a chave: confira no ⚙.\n' + log.join('\n'));
+        if (e.status === 0 && att.length) throw new Error('O envio do anexo (' + (att.reduce((n, a) => n + a.size, 0) / 1048576).toFixed(1) + ' MB) não completou. Tente um arquivo menor ou uma internet mais estável.\n' + log.join('\n'));
+        if (e.status === 429 || e.status === 503 || e.status === 0) await sleep(1200);
+      }
+    }
+    const allNet = log.length && log.every(l => /rede bloqueou/.test(l));
+    if (allNet && /lista 200/.test(gDiag)) throw new Error('O Google aceitou a chave, mas recusou as perguntas. O mais provável é que a cota grátis do dia acabou (o Google não explica o motivo nesse caso). Ela renova por volta das 5h da manhã. Até lá: use o OpenRouter no ⚙ ou crie uma chave nova em outro projeto no AI Studio.\n' + log.join('\n'));
+    throw new Error('Gemini não respondeu.\n' + gDiag + (/; wv\)|Version\/[\d.]+ Chrome/.test(navigator.userAgent) ? '\nNavegador interno detectado: abra no app Chrome.' : '') + '\n' + log.join('\n'));
+  }
+  // ---------- OpenRouter (GPT + Claude de verdade) ----------
+  let orModels = null;
+  async function orPick() {
+    if (orModels) return orModels;
+    const pick = { gpt: K.gpt && K.gpt.includes('/') ? K.gpt : null, claude: K.claude && K.claude.includes('/') ? K.claude : null };
+    if (!pick.gpt || !pick.claude) {
+      try {
+        const j = await (await fetch('https://openrouter.ai/api/v1/models')).json();
+        const ok = (j.data || []).filter(m => !/:free|preview|audio|search|realtime|image|codex|deep-research|oss/i.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0));
+        pick.gpt = pick.gpt || (ok.find(m => /^openai\/gpt-[\d.]+-mini$/.test(m.id)) || ok.find(m => /^openai\/gpt-[\d.]+$/.test(m.id)) || {}).id;
+        pick.claude = pick.claude || (ok.find(m => /^anthropic\/claude-(sonnet-[\d.]+|[\d.]+-sonnet)$/.test(m.id)) || ok.find(m => /^anthropic\/claude/.test(m.id)) || {}).id;
+      } catch {}
+    }
+    orModels = { gpt: pick.gpt || 'openai/gpt-5-mini', claude: pick.claude || 'anthropic/claude-sonnet-4.5' };
+    return orModels;
+  }
+  async function viaOR(which, h, att = []) {
+    SYSTEM = SYSTEM_BASE;
+    const model = (await orPick())[which];
+    const msgs = [{ role: 'system', content: SYSTEM }, ...h.map((m, i) => (i === h.length - 1 && att.length)
+      ? { role: 'user', content: [{ type: 'text', text: m.content }, ...att.filter(a => a.kind === 'image').map(a => ({ type: 'image_url', image_url: { url: 'data:' + a.mime + ';base64,' + a.data } }))] }
+      : m)];
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + K.openrouter, 'X-Title': 'JARVIS' },
+      body: JSON.stringify({ model, messages: msgs, max_tokens: 900 }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j.error?.message || ('HTTP ' + r.status);
+      throw new Error((r.status === 402 ? 'Sem crédito no OpenRouter. ' : r.status === 401 ? 'Chave do OpenRouter inválida. ' : 'OpenRouter: ') + msg);
+    }
+    return (j.choices?.[0]?.message?.content || '').trim() || '(resposta vazia)';
+  }
+  const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
+  const askGPT = h => K.openrouter ? viaOR('gpt', h) : isLogged() ? viaPuter(K.gpt && !K.gpt.includes('/') ? K.gpt : 'gpt-5-nano', h) : K.gemini ? viaGemini(h) : viaFree('openai', h);
+  const askClaude = h => K.openrouter ? viaOR('claude', h) : isLogged() ? viaPuter(K.claude && !K.claude.includes('/') ? K.claude : 'claude-sonnet-4-5', h) : K.gemini ? viaGemini(h) : viaFree('claude', h);
+  function cleanHist(raw) { const h = raw.slice(-20).map(({ role, content }) => ({ role, content })); while (h.length && h[0].role !== 'user') h.shift(); return h; }
+  // ---------- Claude (capacidades da página no Claude) ----------
+  const CAP = { sample: null, tts: null, dict: null };
+  if (window.claude && claude.use) {
+    claude.use('sample').then(x => CAP.sample = x);
+    claude.use('tts').then(x => { CAP.tts = x; paintHint(); });
+    claude.use('dictation').then(x => { CAP.dict = x; paintHint(); setupDict(); });
+  }
+  setTimeout(paintHint, 11000);
+  function paintHint() {
+    const el = $('hint'); if (!el) return;
+    el.textContent = CAP.dict ? '' : 'Para falar: use o microfone do teclado. Ditado direto funciona abrindo pelo Chrome (claude.ai).';
+  }
+  const SYSTEM_CLAUDE = SYSTEM_BASE.replace('Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis.', 'Suas respostas podem ser lidas em voz alta: prefira frases curtas, sem markdown pesado e sem emojis.') + ' Você roda sobre o Claude, da Anthropic. Quando receber imagens, descreva só o que dá para ver e diga quando algo não está claro. Se as imagens forem quadros de um vídeo, trate-as como uma sequência no tempo.';
+  const b64ToBlob = (d, mime) => { const bin = atob(d), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); };
+  async function viaClaudeArt(h, att) {
+    if (!CAP.sample) { await new Promise(r => setTimeout(r, 1500)); }
+    if (!CAP.sample) throw new Error('O cérebro do Claude não está disponível aqui. Abra o Jarvis pela página no Claude (claude.ai), logado na sua conta.');
+    const msgs = h.map((m, i) => ({ role: m.role, content: i === 0 ? 'Instruções do sistema: ' + SYSTEM_CLAUDE + '\n\n' + m.content : m.content }));
+    const opts = { cache: false };
+    const imgs = [];
+    for (const a of att) { if (a.kind === 'image') imgs.push(b64ToBlob(a.data, a.mime)); else (a.frames || []).forEach(f => imgs.push(f)); }
+    if (imgs.length) {
+      let lim = null; try { lim = await CAP.sample.limits(); } catch {}
+      if (lim && !lim.images) throw new Error('Este acesso ao Claude não aceita imagens aqui.');
+      opts.images = imgs.slice(0, 12);
+    }
+    try { const r = await CAP.sample(msgs, opts); return (r.text || '').trim() || '(sem resposta)'; }
+    catch (e) {
+      if (e?.code === 'not_granted') throw new Error('Você não liberou o Claude para esta página. Recarregue e toque em permitir.');
+      if (e?.code === 'rate_limited') throw new Error('Muitas perguntas seguidas. Espere um pouco e tente de novo.');
+      throw new Error(e?.message || String(e));
+    }
+  }
+  async function route(mode, history, att = []) {
+    const h = cleanHist(history), last = h[h.length - 1].content;
+    if (window.__ART) return [{ engine: 'claude', text: await viaClaudeArt(h, att) }];
+    const hasVideo = att.some(a => a.kind === 'video');
+    if (att.length) {
+      if (K.openrouter && !hasVideo && (mode === 'gpt' || mode === 'claude')) return [{ engine: mode, text: await viaOR(mode, h, att) }];
+      if (K.gemini) return [{ engine: 'gemini', text: await viaGemini(h, att) }];
+      if (K.openrouter && !hasVideo) return [{ engine: 'claude', text: await viaOR('claude', h, att) }];
+      throw new Error(hasVideo ? 'Para analisar vídeos, cole a chave do Gemini no ⚙.' : 'Para analisar fotos, cole a chave do Gemini ou do OpenRouter no ⚙.');
+    }
+    if (mode === 'gemini' || (!K.openrouter && !isLogged() && K.gemini)) return [{ engine: 'gemini', text: await viaGemini(h) }];
+    if (mode === 'duelo') {
+      const [g, c] = await Promise.allSettled([askGPT(h), askClaude(h)]);
+      return [{ engine: 'gpt', text: g.status === 'fulfilled' ? g.value : 'Erro: ' + g.reason.message },
+              { engine: 'claude', text: c.status === 'fulfilled' ? c.value : 'Erro: ' + c.reason.message }];
+    }
+    const e = mode === 'gpt' || mode === 'claude' ? mode : pickEngine(last);
+    try { return [{ engine: e, text: await (e === 'claude' ? askClaude(h) : askGPT(h)) }]; }
+    catch (err) {
+      if (mode !== 'auto') throw err;
+      if (K.gemini) return [{ engine: 'gemini', text: await viaGemini(h) }];
+      const o = e === 'claude' ? 'gpt' : 'claude';
+      return [{ engine: o, text: await (o === 'claude' ? askClaude(h) : askGPT(h)) }];
+    }
+  }
+  if (!window.__ART && location.protocol !== 'https:' && location.hostname !== 'localhost') setTimeout(() => addMsg('err', 'Aberto como arquivo local: o microfone exige https. Publique no GitHub Pages.'), 300);
+
+  // ---------- Mensagens ----------
+  function addMsg(kind, text, engine) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (engine || kind);
+    if (engine) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = engine === 'gpt' ? 'GPT' : engine === 'gemini' ? 'Gemini' : 'Claude'; d.appendChild(t); }
+    d.appendChild(document.createTextNode(text));
+    log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  }
+  function addDuel(answers) {
+    const w = document.createElement('div'); w.className = 'duel';
+    answers.forEach(a => { const d = addMsg('a', a.text, a.engine); w.appendChild(d); });
+    log.appendChild(w); log.scrollTop = log.scrollHeight;
+  }
+  S.history.forEach(m => addMsg(m.role === 'user' ? 'user' : 'a', m.content, m.role === 'user' ? null : (m.engine || 'gpt')));
+
+  // ---------- Envio ----------
+  async function ask(text) {
+    text = text.trim();
+    const att = ATT.splice(0); paintAtt();
+    if (!text && att.length) text = att.some(a => a.kind === 'video') ? 'Analise este vídeo e descreva o que acontece.' : 'Analise esta imagem e descreva o que é importante.';
+    if (!text || S.busy) return;
+    S.busy = true; stopSpeak(); setPhase('think');
+    const um = addMsg('user', text);
+    if (att.length) {
+      const th = document.createElement('div'); th.className = 'thumbs';
+      att.forEach(a => { const el = document.createElement(a.kind === 'video' ? 'video' : 'img'); el.src = a.url; if (a.kind === 'video') { el.muted = true; el.playsInline = true; } th.appendChild(el); });
+      um.appendChild(th);
+    }
+    const note = att.length ? ' [anexo: ' + att.map(a => a.name).join(', ') + ']' : '';
+    S.history.push({ role: 'user', content: text + note });
+    try {
+      const j = { answers: await route(S.mode, S.history.map((m, i) => i === S.history.length - 1 ? { ...m, content: text } : m), att) };
+      if (j.answers.length > 1) {
+        addDuel(j.answers);
+        // No duelo, guarda as duas no histórico como uma resposta só
+        S.history.push({ role: 'assistant', engine: 'gpt', content: j.answers.map(a => `[${a.engine}] ${a.text}`).join('\n\n') });
+        speak(j.answers.find(a => a.engine === 'claude')?.text || j.answers[0].text);
+      } else {
+        const a = j.answers[0];
+        addMsg('a', a.text, a.engine);
+        S.history.push({ role: 'assistant', engine: a.engine, content: a.text });
+        speak(a.text);
+      }
+    } catch (e) {
+      S.history.pop();
+      addMsg('err', 'Falha: ' + e.message); setPhase('idle');
+    } finally { S.busy = false; save(); }
+  }
+  $('send').onclick = () => { ask($('inp').value); $('inp').value = ''; };
+
+  // ---------- Anexos (foto/vídeo) ----------
+  const ATT = [];
+  const MAX = 13 * 1024 * 1024; // vira ~17 MB depois de codificado; o limite do Gemini é 20 MB por pedido
+  const b64 = buf => { let s = '', a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); };
+  async function shrinkImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+      return { mime: 'image/jpeg', data: b64(await blob.arrayBuffer()), size: blob.size };
+    } catch { return { mime: file.type || 'image/jpeg', data: b64(await file.arrayBuffer()), size: file.size }; }
+  }
+  async function videoFrames(file, n) {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(file);
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(no, 15000); });
+    const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 1, out = [];
+    const k = Math.min(1, 1024 / Math.max(v.videoWidth || 1024, v.videoHeight || 1024));
+    const c = document.createElement('canvas'); c.width = Math.round((v.videoWidth || 640) * k); c.height = Math.round((v.videoHeight || 360) * k);
+    for (let i = 0; i < n; i++) {
+      v.currentTime = Math.min(dur - 0.05, (i + 0.5) * dur / n);
+      await new Promise(ok => { v.onseeked = ok; setTimeout(ok, 3000); });
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.8)); if (b) out.push(b);
+    }
+    return out;
+  }
+  function paintAtt() {
+    const box = $('att'); box.innerHTML = ''; box.classList.toggle('on', ATT.length > 0);
+    ATT.forEach((a, i) => {
+      const c = document.createElement('div'); c.className = 'chip';
+      const el = document.createElement(a.kind === 'video' ? 'video' : 'img'); el.src = a.url; if (a.kind === 'video') el.muted = true;
+      const x = document.createElement('b'); x.textContent = '×'; x.onclick = () => { ATT.splice(i, 1); paintAtt(); };
+      const tag = document.createElement('i'); tag.textContent = a.kind === 'video' ? 'vídeo' : 'foto';
+      c.append(el, x, tag); box.appendChild(c);
+    });
+  }
+  $('clip').onclick = () => $('file').click();
+  $('file').onchange = async e => {
+    for (const f of [...e.target.files]) {
+      const kind = f.type.startsWith('video') ? 'video' : 'image';
+      try {
+        const total = ATT.reduce((n, a) => n + a.size, 0);
+        if (kind === 'video' && f.size > MAX) { addMsg('err', 'Vídeo grande demais (' + (f.size / 1048576).toFixed(0) + ' MB). O limite é 13 MB: grave um trecho de até uns 10 a 15 segundos, ou em resolução menor (720p).'); continue; }
+        if (window.__ART && kind === 'video') {
+          const frames = await videoFrames(f, 8);
+          if (!frames.length) { addMsg('err', 'Não consegui ler quadros deste vídeo.'); continue; }
+          ATT.push({ kind, name: f.name || 'vídeo', url: URL.createObjectURL(f), frames, size: frames.reduce((n, b) => n + b.size, 0), mime: 'image/jpeg', data: '' });
+          continue;
+        }
+        const r = kind === 'video' ? { mime: f.type || 'video/mp4', data: b64(await f.arrayBuffer()), size: f.size } : await shrinkImage(f);
+        if (total + r.size > MAX) { addMsg('err', 'Anexos somam mais de 13 MB. Mande menos arquivos por vez.'); continue; }
+        ATT.push({ ...r, kind, name: f.name || kind, url: URL.createObjectURL(f) });
+      } catch (err) { addMsg('err', 'Não consegui ler ' + f.name + ': ' + err.message); }
+    }
+    e.target.value = ''; paintAtt(); $('inp').focus();
+  };
+  $('inp').onkeydown = e => { if (e.key === 'Enter') $('send').onclick(); };
+
+  // ---------- Voz: saída ----------
+  let ptVoice = null;
+  const pickVoice = () => { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /pt-BR/i.test(x.lang) && /male|daniel|ricardo|antonio/i.test(x.name)) || v.find(x => /pt-BR/i.test(x.lang)) || null; };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function speak(text) {
+    if (S.voice && CAP.tts) {
+      setPhase('speak');
+      CAP.tts.speak(text.replace(/[*#_`>\[\]]/g, '').slice(0, 2000), { language: 'pt-BR' }).catch(() => {}).finally(() => setPhase('idle'));
+      return;
+    }
+    if (!S.voice || !('speechSynthesis' in window)) { setPhase(S.wake ? 'wake' : 'idle'); return; }
+    stopSpeak();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*#_`>\[\]]/g, ''));
+    u.lang = 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 1.05; u.pitch = 0.9;
+    u.onstart = () => setPhase('speak');
+    u.onend = u.onerror = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
+    if (S.wake) stopRec();
+    speechSynthesis.speak(u);
+  }
+  function stopSpeak() { try { CAP.tts && CAP.tts.stop(); } catch {} if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+  // ---------- Voz: entrada ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, recOn = false;
+  if (SR) {
+    rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true;
+    rec.onresult = e => {
+      let fin = '', tmp = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript));
+      $('inp').value = fin || tmp;
+      if (!fin) return;
+      if (S.wake) {
+        const m = fin.match(/\bjarvis\b[,\s]*(.*)/i);
+        if (m && m[1].trim()) { $('inp').value = ''; ask(m[1]); }
+        else if (m) { speak('Pois não?'); }
+        else $('inp').value = '';
+      } else { $('inp').value = ''; ask(fin); }
+    };
+    rec.onend = () => { recOn = false; $('mic').classList.remove('live');
+      if (S.wake && S.phase !== 'speak' && !S.busy) setTimeout(startRec, 300);
+      else if (S.phase === 'listen') setPhase('idle'); };
+    rec.onerror = e => { if (e.error === 'not-allowed') { addMsg('err', 'Microfone bloqueado. Libere a permissão no navegador.'); S.wake = false; $('tWake').classList.remove('on'); } };
+  }
+  function startRec() { if (!rec || recOn) return; try { rec.continuous = S.wake; rec.start(); recOn = true; $('mic').classList.add('live'); setPhase(S.wake ? 'wake' : 'listen'); } catch {} }
+  function stopRec() { if (rec && recOn) { try { rec.stop(); } catch {} } }
+  let dictOn = false, dictBuf = '';
+  function setupDict() {
+    const d = CAP.dict; if (!d) return;
+    d.onPartial(({ text }) => { $('inp').value = (dictBuf + ' ' + text).trim(); });
+    d.onFinal(({ text }) => { dictBuf = (dictBuf + ' ' + text).trim(); $('inp').value = dictBuf; });
+    d.onState(({ state }) => {
+      dictOn = state === 'listening'; $('mic').classList.toggle('live', dictOn);
+      if (dictOn) setPhase('listen');
+      else { const t = dictBuf.trim(); dictBuf = ''; if (t) { $('inp').value = ''; ask(t); } else if (S.phase === 'listen') setPhase('idle'); }
+    });
+  }
+  $('mic').onclick = () => {
+    if (CAP.dict) { stopSpeak(); if (dictOn) { CAP.dict.stop().catch(() => {}); } else { dictBuf = ''; CAP.dict.start().catch(e => { if (e?.code === 'not_granted') addMsg('err', 'Microfone não liberado. Use o ditado do teclado.'); }); } return; }
+    if (window.__ART) { $('inp').focus(); addMsg('err', 'Aqui o microfone direto não está disponível. Toque no campo de texto e use o microfone do teclado.'); return; }
+    if (!rec) return addMsg('err', 'Reconhecimento de voz indisponível neste navegador. Use Chrome ou Edge.');
+    stopSpeak(); recOn ? stopRec() : startRec();
+  };
+
+  // ---------- Controles ----------
+  const modeBtns = [...document.querySelectorAll('#modes button')];
+  const paintModes = () => modeBtns.forEach(b => b.classList.toggle('active', b.dataset.m === S.mode));
+  modeBtns.forEach(b => b.onclick = () => { S.mode = b.dataset.m; paintModes(); save(); });
+  paintModes();
+  $('tVoice').classList.toggle('on', S.voice);
+  $('tVoice').onclick = () => { S.voice = !S.voice; $('tVoice').classList.toggle('on', S.voice); if (!S.voice) stopSpeak(); save(); };
+  $('tWake').onclick = () => {
+    if (!rec) return addMsg('err', 'Wake word exige Chrome ou Edge.');
+    S.wake = !S.wake; $('tWake').classList.toggle('on', S.wake);
+    stopRec(); if (S.wake) setTimeout(startRec, 300); else setPhase('idle');
+  };
+  $('tClear').onclick = () => { S.history = []; log.innerHTML = ''; save(); };
+
+  // ---------- Esfera holográfica (canvas) ----------
+  const cv = $('orb'), ctx = cv.getContext('2d');
+  let W, H, D = 1, t = 0;
+  const fit = () => { const r = cv.getBoundingClientRect(); D = Math.min(devicePixelRatio || 1, 2); W = cv.width = r.width * D; H = cv.height = r.height * D; };
+  addEventListener('resize', fit); fit();
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // pontos numa esfera (espiral de Fibonacci) com leve ruído
+  const NP = 620;
+  const PTS = Array.from({ length: NP }, (_, i) => {
+    const y = 1 - (i / (NP - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.39996;
+    const k = rnd(0.96, 1.04); return [Math.cos(th) * r * k, y * k, Math.sin(th) * r * k, rnd(0.6, 1.6)];
+  });
+  // fragmentos de dados na casca externa
+  const FR = Array.from({ length: 110 }, () => ({ lat: rnd(-1.3, 1.3), lon: rnd(0, 6.283), len: rnd(0.05, 0.35), r: rnd(1.06, 1.32), w: rnd(0.6, 2.2), ph: rnd(0, 6.283), box: Math.random() < 0.18 }));
+  // partículas em órbita
+  const ORB = Array.from({ length: 140 }, () => ({ a: rnd(0, 6.283), sp: rnd(0.2, 0.9) * (Math.random() < 0.5 ? -1 : 1), r: rnd(1.25, 1.7), inc: rnd(-1.2, 1.2), s: rnd(0.5, 1.8) }));
+  const COLORS = { idle: [255, 176, 64], listen: [120, 255, 190], think: [255, 128, 40], speak: [255, 206, 110], wake: [230, 160, 70] };
+  let col = [...COLORS.idle];
+  function draw() {
+    t += 0.016; ctx.clearRect(0, 0, W, H);
+    const tgt = COLORS[S.phase] || COLORS.idle; for (let i = 0; i < 3; i++) col[i] += (tgt[i] - col[i]) * 0.06;
+    const C = col.map(Math.round).join(',');
+    const energy = S.phase === 'speak' ? 0.55 + 0.45 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.7))
+                 : S.phase === 'listen' ? 0.45 + 0.3 * Math.sin(t * 6) : S.phase === 'think' ? 0.7 : 0.18;
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.36 * (1 + energy * 0.05);
+    const ry = t * (S.phase === 'think' ? 1.1 : 0.32), rx = 0.38 + Math.sin(t * 0.3) * 0.08;
+    const cyY = Math.cos(ry), syY = Math.sin(ry), cxX = Math.cos(rx), sxX = Math.sin(rx);
+    const P = (x, y, z, k = 1) => {
+      x *= k; y *= k; z *= k;
+      const x1 = x * cyY + z * syY, z1 = -x * syY + z * cyY;
+      const y2 = y * cxX - z1 * sxX, z2 = y * sxX + z1 * cxX;
+      const s = 2.6 / (3.2 - z2); return [cx + x1 * R * s, cy + y2 * R * s, z2, s];
+    };
+    ctx.globalCompositeOperation = 'lighter';
+    // halo
+    let g = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 2.1);
+    g.addColorStop(0, `rgba(${C},${0.22 + energy * 0.25})`); g.addColorStop(0.45, `rgba(${C},0.06)`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // paralelos e meridianos
+    ctx.lineWidth = 0.8 * D;
+    for (let L = -2; L <= 2; L++) {
+      const la = L * 0.5, cr = Math.cos(la), yy = Math.sin(la);
+      ctx.beginPath();
+      for (let i = 0; i <= 64; i++) { const lo = i / 64 * 6.283; const [x, y] = P(Math.cos(lo) * cr, yy, Math.sin(lo) * cr); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.strokeStyle = `rgba(${C},${0.12 + energy * 0.1})`; ctx.stroke();
+    }
+    for (let M = 0; M < 8; M++) {
+      const lo = M / 8 * 3.1416; ctx.beginPath();
+      for (let i = 0; i <= 48; i++) { const la = -1.5708 + i / 48 * 3.1416; const [x, y] = P(Math.cos(lo) * Math.cos(la), Math.sin(la), Math.sin(lo) * Math.cos(la)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.strokeStyle = `rgba(${C},0.08)`; ctx.stroke();
+    }
+    // nuvem de pontos
+    for (const p of PTS) {
+      const [x, y, z, s] = P(p[0], p[1], p[2], 1 + energy * 0.06 * Math.sin(t * 4 + p[1] * 6));
+      const a = 0.18 + (z + 1) * 0.38; const sz = p[3] * s * D * (0.8 + energy * 0.5);
+      ctx.fillStyle = `rgba(${C},${a})`; ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+    }
+    // fragmentos de dados (arcos e caixinhas que piscam)
+    for (const f of FR) {
+      const fl = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + f.ph)); const lo = f.lon + t * 0.15;
+      if (f.box) {
+        const [x, y, z, s] = P(Math.cos(lo) * Math.cos(f.lat), Math.sin(f.lat), Math.sin(lo) * Math.cos(f.lat), f.r);
+        const w = 10 * s * D, h = 5 * s * D; ctx.strokeStyle = `rgba(${C},${(0.15 + (z + 1) * 0.3) * fl})`; ctx.lineWidth = 0.8 * D; ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+        continue;
+      }
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) { const l2 = lo + f.len * i / 8; const [x, y] = P(Math.cos(l2) * Math.cos(f.lat), Math.sin(f.lat), Math.sin(l2) * Math.cos(f.lat), f.r); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.strokeStyle = `rgba(${C},${0.25 * fl + energy * 0.2})`; ctx.lineWidth = f.w * D; ctx.stroke();
+    }
+    // partículas orbitando
+    for (const o of ORB) {
+      o.a += o.sp * 0.012 * (1 + energy * 2);
+      const x0 = Math.cos(o.a) * o.r, z0 = Math.sin(o.a) * o.r, y0 = z0 * Math.sin(o.inc), z1 = z0 * Math.cos(o.inc);
+      const [x, y, z, s] = P(x0, y0, z1); const sz = o.s * s * D;
+      ctx.fillStyle = `rgba(${C},${0.2 + (z + 1) * 0.3})`; ctx.fillRect(x, y, sz, sz);
+    }
+    // núcleo
+    const cr = R * (0.2 + energy * 0.08);
+    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.2);
+    g.addColorStop(0, `rgba(255,245,220,${0.75 + energy * 0.25})`); g.addColorStop(0.25, `rgba(${C},0.6)`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, cr * 2.2, 0, 6.283); ctx.fill();
+    // redemoinho interno
+    ctx.lineWidth = 1.4 * D;
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath(); const st = t * (1.5 + k * 0.6) + k * 2;
+      ctx.arc(cx, cy, cr * (1.1 + k * 0.45), st, st + 1.6 + energy * 2);
+      ctx.strokeStyle = `rgba(${C},${0.5 - k * 0.12})`; ctx.stroke();
+    }
+    // linha de varredura
+    const sy = cy - R * 1.3 + ((t * 0.35) % 1) * R * 2.6;
+    g = ctx.createLinearGradient(0, sy - 12 * D, 0, sy + 12 * D); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, `rgba(${C},0.10)`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - R * 1.5, sy - 12 * D, R * 3, 24 * D);
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(draw);
+  }
+  draw(); setPhase('idle');
+})();
+</script>
+</body>
+</html>

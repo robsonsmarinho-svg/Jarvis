@@ -8,6 +8,8 @@ Assistente de voz em português com GPT e Claude via [Puter.js](https://puter.co
 2. Crie uma chave grátis em https://aistudio.google.com/apikey e cole no ⚙ (campo Gemini).
 3. Libere o microfone e fale, ou digite.
 
+Para **GPT e Claude de verdade**: crie uma chave em https://openrouter.ai/keys (com crédito, sem recarga automática) e cole no ⚙.
+
 Opcional: **Entrar no Puter** no ⚙ usa GPT e Claude pela sua conta Puter.
 
 **📎 Anexos:** fotos (reduzidas automaticamente) e vídeos de até 18 MB, analisados pelo Gemini.

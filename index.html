@@ -63,12 +63,13 @@
   #cfg.open{display:flex} #cfg h2{color:var(--c);letter-spacing:.3em;font-size:14px}
   #cfg label{font-size:11px;letter-spacing:.15em;color:var(--c2);text-transform:uppercase;display:flex;flex-direction:column;gap:6px}
   #cfg input{background:rgba(40,28,12,.5);border:1px solid var(--dim);color:var(--txt);padding:12px;font-size:15px;border-radius:2px}
-  #cfg a{color:var(--c)} #cfg p{font-size:12px;color:#d9b57a;line-height:1.5}
+  #cfg a{color:var(--c)} #cfg input{width:100%!important} #cfg p{font-size:12px;color:#d9b57a;line-height:1.5}
   #cfg .btns{display:flex;gap:8px} #cfg .btns button{flex:1;padding:14px;font-weight:700;border:1px solid var(--c);background:transparent;color:var(--c);border-radius:2px}
   #cfg .btns button.pri{background:var(--c);color:var(--bg)}
   html,body{max-width:100vw;overflow-x:hidden}
   header{padding:10px 12px;gap:6px} header b{flex:0 1 auto;white-space:nowrap} .dots{gap:8px;font-size:10px;letter-spacing:.08em;min-width:0;overflow:hidden} #tCfg{flex:0 0 auto;margin-left:auto}
   body.gem .modes button:not([data-m=auto]){display:none}
+  .modes button[data-m=gemini]{display:none} body.hasgem .modes button[data-m=gemini]{display:inline-block}
   .dot.gem{display:none} body.gem .dot.gpt,body.gem .dot.claude{display:none} body.gem .dot.gem{display:flex} .dot.gem i{background:#8ab4ff;box-shadow:0 0 8px #8ab4ff}
   footer .row:first-child{flex-wrap:wrap;row-gap:6px} footer .row:first-child .spacer{display:none}
   .modes{flex:1 1 auto} .tog{flex:0 0 auto}
@@ -112,6 +113,7 @@
       <button data-m="auto" class="active" title="Escolhe a IA pelo tipo de pergunta">Auto</button>
       <button data-m="gpt">GPT</button>
       <button data-m="claude">Claude</button>
+      <button data-m="gemini" title="Gemini grátis">Gemini</button>
       <button data-m="duelo" title="As duas respondem lado a lado (custa o dobro)">Duelo</button>
     </div>
     <span class="spacer"></span>
@@ -131,18 +133,21 @@
 
 <div id="cfg">
   <h2>CONFIGURAÇÃO</h2>
+  <label>Chave do OpenRouter (GPT + Claude, pago por uso)<input id="kR" type="password" placeholder="sk-or-..." autocomplete="off"></label>
+  <p>Crie em <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a> depois de colocar crédito (ex.: US$ 10, sem recarga automática). Com ela, os botões GPT, Claude e Duelo usam os modelos de verdade.</p>
+  <p id="rStat"></p>
   <label>Chave do Gemini (grátis)<input id="kG" type="password" placeholder="AIza..." autocomplete="off"></label>
   <p>Crie em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> com sua conta Google, toque em "Criar chave de API", copie e cole aqui. Não precisa de cartão. A chave fica salva só neste celular.</p>
   <p id="pStat">Verificando conta Puter…</p>
   <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
-  <label>Modelo GPT<input id="mO" type="text" placeholder="gpt-5-nano"></label>
-  <label>Modelo Claude<input id="mA" type="text" placeholder="claude-sonnet-4-5"></label>
-  <p>Sem login, o Jarvis usa um serviço grátis (Pollinations), com limite de cerca de 1 pergunta a cada 15 segundos. Com login no Puter, usa a cota da sua conta. Nos dois casos, não mande dados confidenciais da empresa.</p>
+  <label>Modelo GPT (opcional)<input id="mO" type="text" placeholder="automático"></label>
+  <label>Modelo Claude (opcional)<input id="mA" type="text" placeholder="automático"></label>
+  <p>Ordem de uso: OpenRouter (se tiver chave) → Puter (se entrou) → Gemini. Vídeos vão sempre para o Gemini. As chaves ficam só neste aparelho. Não mande dados confidenciais da empresa.</p>
   <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-11-28-10';
+window.JARVIS_VERSION = '2026-11-28-11';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -178,26 +183,31 @@ window.JARVIS_VERSION = '2026-11-28-10';
   const saveK = () => { try { localStorage.setItem('jarvis_models', JSON.stringify(K)); } catch {} };
   let logged = false;
   async function checkLogin() {
-    if (K.gemini && !isLogged()) { S.mode = 'auto'; try { paintModes(); } catch {} }
-    document.body.classList.toggle('gem', !!K.gemini && !(window.puter && (() => { try { return puter.auth.isSignedIn(); } catch { return false; } })()));
+    const pl = (() => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } })();
+    const geminiOnly = !!K.gemini && !K.openrouter && !pl;
+    if (geminiOnly && S.mode !== 'auto') { S.mode = 'auto'; try { paintModes(); } catch {} }
+    document.body.classList.toggle('gem', geminiOnly);
+    document.body.classList.toggle('hasgem', !!K.gemini && !geminiOnly);
+    if (K.openrouter) orPick().then(m => { $('rStat').textContent = 'OpenRouter ativo · GPT: ' + m.gpt + ' · Claude: ' + m.claude; }).catch(() => {});
+    else $('rStat').textContent = '';
     try { logged = !!(window.puter && puter.auth.isSignedIn()); } catch { logged = false; }
     let name = '';
     if (logged) { try { name = (await puter.auth.getUser()).username; } catch {} }
-    $('pStat').textContent = !logged && K.gemini ? 'Usando o Gemini (chave salva). O Puter é opcional.' : logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + ': GPT e Claude completos.' : 'Modo livre (sem login): já funciona. O login no Puter é opcional e libera mais modelos.';
+    $('pStat').textContent = K.openrouter ? 'GPT e Claude pelo OpenRouter.' + (K.gemini ? ' Gemini grátis também disponível (e para vídeos).' : '') : !logged && K.gemini ? 'Usando o Gemini (chave salva). O Puter é opcional.' : logged ? 'Conectado ao Puter' + (name ? ' como ' + name : '') + ': GPT e Claude completos.' : 'Modo livre (sem login): já funciona. O login no Puter é opcional e libera mais modelos.';
     $('pLogin').style.display = logged ? 'none' : '';
     $('dGpt').classList.add('on'); $('dClaude').classList.add('on');
     return logged;
   }
   const cfg = $('cfg');
-  function openCfg() { $('kG').value = K.gemini || ''; $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
+  function openCfg() { $('kR').value = K.openrouter || ''; $('kG').value = K.gemini || ''; $('mO').value = K.gpt || ''; $('mA').value = K.claude || ''; cfg.classList.add('open'); checkLogin(); }
   $('tCfg').onclick = openCfg; $('cfgClose').onclick = () => cfg.classList.remove('open');
-  $('cfgSave').onclick = () => { K.gemini = $('kG').value.trim(); gModels = null; gIdx = 0; K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); checkLogin(); };
+  $('cfgSave').onclick = () => { K.openrouter = $('kR').value.trim(); orModels = null; K.gemini = $('kG').value.trim(); gModels = null; gIdx = 0; K.gpt = $('mO').value.trim(); K.claude = $('mA').value.trim(); saveK(); cfg.classList.remove('open'); checkLogin(); };
   $('pLogin').onclick = async () => {
     try { await puter.auth.signIn({ attempt_temp_user_creation: true }); }
     catch (e) { addMsg('err', 'Login do Puter não concluiu (' + (e?.error || e?.msg || e?.message || 'erro') + '). Sem problema: o Jarvis segue no modo livre.'); }
     checkLogin();
   };
-  window.addEventListener('load', () => { checkLogin(); if (!K.gemini && !isLogged()) setTimeout(openCfg, 500); });
+  window.addEventListener('load', () => { checkLogin(); if (!K.gemini && !K.openrouter && !isLogged()) setTimeout(openCfg, 500); });
 
   // ---------- Motores via Puter ----------
   const SYSTEM_BASE = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
@@ -295,17 +305,52 @@ window.JARVIS_VERSION = '2026-11-28-10';
     }
     throw new Error('Gemini não respondeu.\n' + gDiag + (/; wv\)|Version\/[\d.]+ Chrome/.test(navigator.userAgent) ? '\nNavegador interno detectado: abra no app Chrome.' : '') + '\n' + log.join('\n'));
   }
+  // ---------- OpenRouter (GPT + Claude de verdade) ----------
+  let orModels = null;
+  async function orPick() {
+    if (orModels) return orModels;
+    const pick = { gpt: K.gpt && K.gpt.includes('/') ? K.gpt : null, claude: K.claude && K.claude.includes('/') ? K.claude : null };
+    if (!pick.gpt || !pick.claude) {
+      try {
+        const j = await (await fetch('https://openrouter.ai/api/v1/models')).json();
+        const ok = (j.data || []).filter(m => !/:free|preview|audio|search|realtime|image|codex|deep-research|oss/i.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0));
+        pick.gpt = pick.gpt || (ok.find(m => /^openai\/gpt-[\d.]+-mini$/.test(m.id)) || ok.find(m => /^openai\/gpt-[\d.]+$/.test(m.id)) || {}).id;
+        pick.claude = pick.claude || (ok.find(m => /^anthropic\/claude-(sonnet-[\d.]+|[\d.]+-sonnet)$/.test(m.id)) || ok.find(m => /^anthropic\/claude/.test(m.id)) || {}).id;
+      } catch {}
+    }
+    orModels = { gpt: pick.gpt || 'openai/gpt-5-mini', claude: pick.claude || 'anthropic/claude-sonnet-4.5' };
+    return orModels;
+  }
+  async function viaOR(which, h, att = []) {
+    SYSTEM = SYSTEM_BASE;
+    const model = (await orPick())[which];
+    const msgs = [{ role: 'system', content: SYSTEM }, ...h.map((m, i) => (i === h.length - 1 && att.length)
+      ? { role: 'user', content: [{ type: 'text', text: m.content }, ...att.filter(a => a.kind === 'image').map(a => ({ type: 'image_url', image_url: { url: 'data:' + a.mime + ';base64,' + a.data } }))] }
+      : m)];
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + K.openrouter, 'X-Title': 'JARVIS' },
+      body: JSON.stringify({ model, messages: msgs, max_tokens: 900 }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const msg = j.error?.message || ('HTTP ' + r.status);
+      throw new Error((r.status === 402 ? 'Sem crédito no OpenRouter. ' : r.status === 401 ? 'Chave do OpenRouter inválida. ' : 'OpenRouter: ') + msg);
+    }
+    return (j.choices?.[0]?.message?.content || '').trim() || '(resposta vazia)';
+  }
   const isLogged = () => { try { return !!(window.puter && puter.auth.isSignedIn()); } catch { return false; } };
-  const askGPT = h => isLogged() ? viaPuter(K.gpt || 'gpt-5-nano', h) : viaFree('openai', h);
-  const askClaude = h => isLogged() ? viaPuter(K.claude || 'claude-sonnet-4-5', h) : viaFree('claude', h);
+  const askGPT = h => K.openrouter ? viaOR('gpt', h) : isLogged() ? viaPuter(K.gpt && !K.gpt.includes('/') ? K.gpt : 'gpt-5-nano', h) : K.gemini ? viaGemini(h) : viaFree('openai', h);
+  const askClaude = h => K.openrouter ? viaOR('claude', h) : isLogged() ? viaPuter(K.claude && !K.claude.includes('/') ? K.claude : 'claude-sonnet-4-5', h) : K.gemini ? viaGemini(h) : viaFree('claude', h);
   function cleanHist(raw) { const h = raw.slice(-20).map(({ role, content }) => ({ role, content })); while (h.length && h[0].role !== 'user') h.shift(); return h; }
   async function route(mode, history, att = []) {
     const h = cleanHist(history), last = h[h.length - 1].content;
+    const hasVideo = att.some(a => a.kind === 'video');
     if (att.length) {
-      if (!K.gemini) throw new Error('Para analisar fotos e vídeos, cole a chave do Gemini no ⚙.');
-      return [{ engine: 'gemini', text: await viaGemini(h, att) }];
+      if (K.openrouter && !hasVideo && (mode === 'gpt' || mode === 'claude')) return [{ engine: mode, text: await viaOR(mode, h, att) }];
+      if (K.gemini) return [{ engine: 'gemini', text: await viaGemini(h, att) }];
+      if (K.openrouter && !hasVideo) return [{ engine: 'claude', text: await viaOR('claude', h, att) }];
+      throw new Error(hasVideo ? 'Para analisar vídeos, cole a chave do Gemini no ⚙.' : 'Para analisar fotos, cole a chave do Gemini ou do OpenRouter no ⚙.');
     }
-    if (!isLogged() && K.gemini) return [{ engine: 'gemini', text: await viaGemini(h) }];
+    if (mode === 'gemini' || (!K.openrouter && !isLogged() && K.gemini)) return [{ engine: 'gemini', text: await viaGemini(h) }];
     if (mode === 'duelo') {
       const [g, c] = await Promise.allSettled([askGPT(h), askClaude(h)]);
       return [{ engine: 'gpt', text: g.status === 'fulfilled' ? g.value : 'Erro: ' + g.reason.message },
@@ -314,8 +359,9 @@ window.JARVIS_VERSION = '2026-11-28-10';
     const e = mode === 'gpt' || mode === 'claude' ? mode : pickEngine(last);
     try { return [{ engine: e, text: await (e === 'claude' ? askClaude(h) : askGPT(h)) }]; }
     catch (err) {
-      const o = e === 'claude' ? 'gpt' : 'claude';
       if (mode !== 'auto') throw err;
+      if (K.gemini) return [{ engine: 'gemini', text: await viaGemini(h) }];
+      const o = e === 'claude' ? 'gpt' : 'claude';
       return [{ engine: o, text: await (o === 'claude' ? askClaude(h) : askGPT(h)) }];
     }
   }

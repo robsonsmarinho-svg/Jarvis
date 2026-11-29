@@ -147,7 +147,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-11-28-12';
+window.JARVIS_VERSION = '2026-11-28-13';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -278,7 +278,6 @@ window.JARVIS_VERSION = '2026-11-28-12';
     const ways = [
       () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': K.gemini }, body }),
       () => fetch(urlKey, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
-      () => fetch(urlKey, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body }),
     ];
     let r, netErr;
     for (const w of ways) { try { r = await w(); break; } catch (e) { netErr = e; } }
@@ -293,7 +292,7 @@ window.JARVIS_VERSION = '2026-11-28-12';
     SYSTEM = SYSTEM_GEMINI;
     const list = await listGemini();
     const log = [];
-    const tries = list.slice(0, 4);
+    const tries = list.slice(0, 2);
     for (let k = 0; k < tries.length; k++) {
       const i = (gIdx + k) % list.length, m = list[i];
       try { const t = await callGemini(m, h, att); gIdx = i; return t; }
@@ -304,6 +303,8 @@ window.JARVIS_VERSION = '2026-11-28-12';
         if (e.status === 429 || e.status === 503 || e.status === 0) await sleep(1200);
       }
     }
+    const allNet = log.length && log.every(l => /rede bloqueou/.test(l));
+    if (allNet && /lista 200/.test(gDiag)) throw new Error('O Google aceitou a chave, mas recusou as perguntas. O mais provável é que a cota grátis do dia acabou (o Google não explica o motivo nesse caso). Ela renova por volta das 5h da manhã. Até lá: use o OpenRouter no ⚙ ou crie uma chave nova em outro projeto no AI Studio.\n' + log.join('\n'));
     throw new Error('Gemini não respondeu.\n' + gDiag + (/; wv\)|Version\/[\d.]+ Chrome/.test(navigator.userAgent) ? '\nNavegador interno detectado: abra no app Chrome.' : '') + '\n' + log.join('\n'));
   }
   // ---------- OpenRouter (GPT + Claude de verdade) ----------

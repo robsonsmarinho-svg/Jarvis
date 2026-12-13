@@ -99,7 +99,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-03';
+window.JARVIS_VERSION = '2026-12-13-04';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -448,14 +448,14 @@ window.JARVIS_VERSION = '2026-12-13-03';
   (async () => {
     const m = location.hash.match(/av=([A-Za-z0-9_-]+)/);
     if (m) { K.avKey = m[1]; saveK(); history.replaceState(null, '', location.pathname + location.search); }
-    if (!K.avKey || localStorage.getItem('jarvis2_frames')) return;
+    if (!K.avKey || (localStorage.getItem('jarvis2_frames') && K.avOk)) return;
     try {
       $('avInfo').textContent = 'Baixando seu avatar…';
       const r = await fetch('avatar.enc?v=' + window.JARVIS_VERSION, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
       const raw = Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
       const key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(K.avKey)), 'AES-GCM', false, ['decrypt']);
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
-      localStorage.setItem('jarvis2_frames', new TextDecoder().decode(plain)); localStorage.removeItem('jarvis2_face'); faceImg = null; loadFrames();
+      localStorage.setItem('jarvis2_frames', new TextDecoder().decode(plain)); localStorage.removeItem('jarvis2_face'); faceImg = null; K.avOk = true; saveK(); loadFrames();
       diag('avatar pessoal carregado');
     } catch (e) { diag('avatar pessoal falhou: ' + e.message); $('avInfo').textContent = 'Não consegui abrir seu avatar (' + e.message + ').'; }
   })();
@@ -478,12 +478,20 @@ window.JARVIS_VERSION = '2026-12-13-03';
   function drawFramesAvatar(R, now) {
     pickFrame(mouthSm, now);
     AVS.fade = Math.min(1, AVS.fade + 0.28);
-    const sz = R * 1.9, o = R - sz / 2;
+    const tt = now / 1000, breathe = 1 + 0.015 * Math.sin(tt * 1.3) + mouthSm * 0.01;
+    const sz = R * 1.9 * breathe, o = R - sz / 2, dy = Math.sin(tt * 0.9) * R * 0.012;
     cx.save(); cx.beginPath(); cx.arc(R, R, R * 0.95, 0, Math.PI * 2); cx.clip();
     const a = frames[AVS.prev], b = frames[AVS.cur];
-    if (a && AVS.fade < 1) { cx.globalAlpha = 1; cx.drawImage(a, o, o, sz, sz); }
-    if (b) { cx.globalAlpha = a && AVS.fade < 1 ? AVS.fade : 1; cx.drawImage(b, o, o, sz, sz); }
+    if (a && AVS.fade < 1) { cx.globalAlpha = 1; cx.drawImage(a, o, o + dy, sz, sz); }
+    if (b) { cx.globalAlpha = a && AVS.fade < 1 ? AVS.fade : 1; cx.drawImage(b, o, o + dy, sz, sz); }
     cx.globalAlpha = 1;
+    // varredura holográfica descendo pelo rosto
+    const sy = ((tt * 0.35) % 1.4 - 0.2) * W, sg = cx.createLinearGradient(0, sy - W * 0.06, 0, sy + W * 0.06);
+    sg.addColorStop(0, 'rgba(58,215,255,0)'); sg.addColorStop(0.5, 'rgba(120,230,255,.22)'); sg.addColorStop(1, 'rgba(58,215,255,0)');
+    cx.globalCompositeOperation = 'screen'; cx.fillStyle = sg; cx.fillRect(0, sy - W * 0.06, W, W * 0.12);
+    cx.fillStyle = 'rgba(40,150,220,' + (0.05 + 0.04 * Math.sin(tt * 2.2) + mouthSm * 0.06).toFixed(3) + ')'; cx.fillRect(0, 0, W, W);
+    cx.globalCompositeOperation = 'source-over'; cx.fillStyle = 'rgba(0,0,0,.07)';
+    for (let y = (tt * 30) % 5; y < W; y += 5) cx.fillRect(0, y, W, 1.5);
     const v = cx.createRadialGradient(R, R, R * 0.62, R, R, R * 0.96); v.addColorStop(0, 'rgba(4,7,12,0)'); v.addColorStop(1, 'rgba(4,7,12,.85)');
     cx.fillStyle = v; cx.fillRect(0, 0, W, W);
     cx.restore();
@@ -551,8 +559,8 @@ window.JARVIS_VERSION = '2026-12-13-03';
     cx.restore(); cx.setLineDash([]);
     drawStateFx(R, t, col);
     // movimento 3D sutil
-    const amp = frames.length >= 2 ? 0.45 : 1, nod = mouthSm * 3 * amp;
-    cv.style.transform = 'rotateY(' + (Math.sin(t * 0.6) * 9 * amp).toFixed(2) + 'deg) rotateX(' + (Math.sin(t * 0.45) * 4 * amp + nod).toFixed(2) + 'deg)';
+    const amp = 1, nod = mouthSm * 3;
+    cv.style.transform = 'translateY(' + (Math.sin(t * 0.9) * -6).toFixed(1) + 'px) rotateY(' + (Math.sin(t * 0.6) * 10 * amp).toFixed(2) + 'deg) rotateX(' + (Math.sin(t * 0.45) * 5 * amp + nod).toFixed(2) + 'deg)';
     cv.style.filter = 'drop-shadow(0 0 ' + Math.round(18 + mouthSm * 30) + 'px rgba(' + col + ',.55))';
     requestAnimationFrame(frame);
   }

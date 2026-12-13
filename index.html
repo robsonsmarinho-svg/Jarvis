@@ -65,6 +65,8 @@
   #cfg input{background:rgba(40,28,12,.5);border:1px solid var(--dim);color:var(--txt);padding:12px;font-size:15px;border-radius:2px}
   #cfg a{color:var(--c)} #cfg input{width:100%!important} #cfg p{font-size:12px;color:#d9b57a;line-height:1.5}
   #cfg .btns{display:flex;gap:8px} #cfg .btns button{flex:1;padding:14px;font-weight:700;border:1px solid var(--c);background:transparent;color:var(--c);border-radius:2px}
+  #cfg select{background:rgba(40,28,12,.9);border:1px solid var(--dim);color:var(--txt);padding:12px;font-size:15px;border-radius:2px;width:100%}
+  #cfg input[type=range]{padding:0;accent-color:var(--c)}
   #cfg .btns button.pri{background:var(--c);color:var(--bg)}
   html,body{max-width:100vw;overflow-x:hidden}
   header{padding:10px 12px;gap:6px} header b{flex:0 1 auto;white-space:nowrap} .dots{gap:8px;font-size:10px;letter-spacing:.08em;min-width:0;overflow:hidden} #tCfg{flex:0 0 auto;margin-left:auto}
@@ -142,12 +144,17 @@
   <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
   <label>Modelo GPT (opcional)<input id="mO" type="text" placeholder="automático"></label>
   <label>Modelo Claude (opcional)<input id="mA" type="text" placeholder="automático"></label>
+  <label>Voz do Jarvis<select id="vSel"></select></label>
+  <label>Tom <b id="vPitchV"></b><input id="vPitch" type="range" min="0.5" max="1.5" step="0.05"></label>
+  <label>Velocidade <b id="vRateV"></b><input id="vRate" type="range" min="0.7" max="1.5" step="0.05"></label>
+  <div class="btns"><button id="vTest">Testar voz</button></div>
+  <p>As vozes vêm do seu aparelho. No Android, mais vozes em Configurações → Gerenciamento geral → Saída de conversão de texto em voz.</p>
   <p>Ordem de uso: OpenRouter (se tiver chave) → Puter (se entrou) → Gemini. Vídeos vão sempre para o Gemini. As chaves ficam só neste aparelho. Não mande dados confidenciais da empresa.</p>
   <div class="btns"><button id="cfgClose">Fechar</button><button class="pri" id="cfgSave">Salvar</button></div>
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-11-28-14';
+window.JARVIS_VERSION = '2026-12-12-01';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -472,13 +479,34 @@ window.JARVIS_VERSION = '2026-11-28-14';
 
   // ---------- Voz: saída ----------
   let ptVoice = null;
-  const pickVoice = () => { const v = speechSynthesis.getVoices(); ptVoice = v.find(x => /pt-BR/i.test(x.lang) && /male|daniel|ricardo|antonio/i.test(x.name)) || v.find(x => /pt-BR/i.test(x.lang)) || null; };
+  const vPitch = () => Number(K.vPitch ?? 0.9), vRate = () => Number(K.vRate ?? 1.05);
+  const pickVoice = () => {
+    const v = speechSynthesis.getVoices();
+    ptVoice = (K.vName && v.find(x => x.name === K.vName)) || v.find(x => /pt-BR/i.test(x.lang) && /male|daniel|ricardo|antonio/i.test(x.name)) || v.find(x => /pt-BR/i.test(x.lang)) || null;
+    const sel = $('vSel'); if (!sel) return;
+    const pt = v.filter(x => /^pt/i.test(x.lang)), rest = v.filter(x => !/^pt/i.test(x.lang));
+    sel.innerHTML = '';
+    if (!v.length) { const o = document.createElement('option'); o.textContent = 'Nenhuma voz encontrada neste navegador'; sel.appendChild(o); }
+    [...pt, ...rest].forEach(x => { const o = document.createElement('option'); o.value = x.name; o.textContent = x.name + ' (' + x.lang + ')'; if (ptVoice && x.name === ptVoice.name) o.selected = true; sel.appendChild(o); });
+  };
+  const paintVoiceCfg = () => { $('vPitch').value = vPitch(); $('vRate').value = vRate(); $('vPitchV').textContent = vPitch().toFixed(2); $('vRateV').textContent = vRate().toFixed(2); };
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  paintVoiceCfg();
+  $('vSel').onchange = () => { K.vName = $('vSel').value; saveK(); pickVoice(); };
+  $('vPitch').oninput = () => { K.vPitch = Number($('vPitch').value); saveK(); paintVoiceCfg(); };
+  $('vRate').oninput = () => { K.vRate = Number($('vRate').value); saveK(); paintVoiceCfg(); };
+  $('vTest').onclick = () => {
+    if (!('speechSynthesis' in window)) { addMsg('err', 'Este navegador não tem voz sintetizada.'); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance('Às suas ordens, senhor Marinho. Todos os sistemas operacionais.');
+    u.lang = ptVoice?.lang || 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = vRate(); u.pitch = vPitch();
+    speechSynthesis.speak(u);
+  };
   function speak(text) {
     if (!S.voice || !('speechSynthesis' in window)) { setPhase(S.wake ? 'wake' : 'idle'); return; }
     stopSpeak();
     const u = new SpeechSynthesisUtterance(text.replace(/[*#_`>\[\]]/g, ''));
-    u.lang = 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = 1.05; u.pitch = 0.9;
+    u.lang = ptVoice?.lang || 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = vRate(); u.pitch = vPitch();
     u.onstart = () => setPhase('speak');
     u.onend = u.onerror = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
     if (S.wake) stopRec();

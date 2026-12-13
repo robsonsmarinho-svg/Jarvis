@@ -107,7 +107,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-06';
+window.JARVIS_VERSION = '2026-12-13-07';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -115,7 +115,7 @@ window.JARVIS_VERSION = '2026-12-13-06';
     if (m && m[1] !== window.JARVIS_VERSION && !sessionStorage.getItem('jv_' + m[1])) {
       sessionStorage.setItem('jv_' + m[1], '1');
       const sp = new URLSearchParams(location.search); sp.set('v', m[1]);
-      location.replace(location.pathname + '?' + sp.toString());
+      location.replace(location.pathname + '?' + sp.toString() + location.hash);
     }
   } catch {}
 })();

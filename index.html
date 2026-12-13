@@ -160,7 +160,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-12-12-05';
+window.JARVIS_VERSION = '2026-12-12-06';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -610,16 +610,18 @@ window.JARVIS_VERSION = '2026-12-12-05';
   async function liveStart() {
     if (L.on) return;
     stopSpeak(); if (recOn) stopRec();
-    L.on = true; L.errs = []; $('mic').classList.add('live'); setPhase('think');
+    L.on = true; L.errs = []; L.sent = 0; L.heard = false; $('mic').classList.add('live'); setPhase('think');
     try {
-      L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       L.ctxOut = new AudioContext(); L.next = 0;
       try { L.ctxIn = new AudioContext({ sampleRate: 16000 }); } catch { L.ctxIn = new AudioContext(); }
+      L.ctxOut.resume(); L.ctxIn.resume();
+      L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      await L.ctxIn.resume(); await L.ctxOut.resume();
       await L.ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
       L.src = L.ctxIn.createMediaStreamSource(L.stream); L.node = new AudioWorkletNode(L.ctxIn, 'pcm-cap');
       L.sink = L.ctxIn.createGain(); L.sink.gain.value = 0;
       L.src.connect(L.node); L.node.connect(L.sink); L.sink.connect(L.ctxIn.destination);
-      L.node.port.onmessage = e => { if (L.ws && L.ws.readyState === 1 && L.ready) L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(toPcm16(e.data, L.ctxIn.sampleRate)), mimeType: 'audio/pcm;rate=16000' } } })); };
+      L.node.port.onmessage = e => { if (L.ws && L.ws.readyState === 1 && L.ready) L.sent++, L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(toPcm16(e.data, L.ctxIn.sampleRate)), mimeType: 'audio/pcm;rate=16000' } } })); };
     } catch (e) {
       addMsg('err', 'Não consegui abrir o microfone para o modo Ao vivo (' + (e.message || e.name) + '). Libere a permissão no navegador.');
       return liveStop();
@@ -644,10 +646,17 @@ window.JARVIS_VERSION = '2026-12-12-05';
     };
   }
   function liveMsg(m) {
-    if (m.setupComplete) { L.ready = true; setPhase('listen'); return; }
+    if (m.setupComplete) {
+      L.ready = true; setPhase('listen');
+      L.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: '(Sessão de voz aberta. Cumprimente o Robson em uma frase curta e diga que está ouvindo.)' }] }], turnComplete: true } }));
+      clearTimeout(L.diag);
+      L.diag = setTimeout(() => { if (L.on && !L.heard) addMsg('err', 'Ao vivo: o Google ainda não ouviu sua voz. Diagnóstico: microfone ' + (L.ctxIn?.state || '?') + ' a ' + (L.ctxIn?.sampleRate || '?') + ' Hz, ' + L.sent + ' pacotes de áudio enviados, alto-falante ' + (L.ctxOut?.state || '?') + '. Me mande este texto.'); }, 12000);
+      return;
+    }
     if (m.goAway) addMsg('err', 'O Google vai encerrar esta sessão Ao vivo em breve (limite de tempo da sessão).');
     const c = m.serverContent; if (!c) return;
     if (c.interrupted) liveStopAudio();
+    if (c.inputTranscription?.text || c.outputTranscription?.text) L.heard = L.heard || !!c.inputTranscription?.text;
     if (c.inputTranscription?.text) { L.userText += c.inputTranscription.text; if (!L.userMsg) L.userMsg = addMsg('user', ''); L.userMsg.lastChild.textContent = L.userText; log.scrollTop = log.scrollHeight; }
     if (c.outputTranscription?.text) { L.botText += c.outputTranscription.text; if (!L.botMsg) L.botMsg = addMsg('ai', '', 'gemini'); L.botMsg.lastChild.textContent = L.botText; log.scrollTop = log.scrollHeight; }
     (c.modelTurn?.parts || []).forEach(p => { if (p.inlineData?.data && S.voice) livePlay(p.inlineData.data, p.inlineData.mimeType); });
@@ -658,7 +667,7 @@ window.JARVIS_VERSION = '2026-12-12-05';
     }
   }
   function liveStop() {
-    L.on = false; L.ready = false;
+    L.on = false; L.ready = false; clearTimeout(L.diag);
     const ws = L.ws; L.ws = null; try { ws && ws.close(); } catch {}
     liveStopAudio();
     try { L.src && L.src.disconnect(); L.node && L.node.disconnect(); L.sink && L.sink.disconnect(); } catch {}

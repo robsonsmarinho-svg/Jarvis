@@ -144,7 +144,12 @@
   <div class="btns"><button class="pri" id="pLogin">Entrar no Puter</button></div>
   <label>Modelo GPT (opcional)<input id="mO" type="text" placeholder="automático"></label>
   <label>Modelo Claude (opcional)<input id="mA" type="text" placeholder="automático"></label>
-  <label>Voz do Jarvis<select id="vSel"></select></label>
+  <label>Motor de voz<select id="vEng"><option value="device">Voz do aparelho (grátis, offline)</option><option value="gemini">Voz neural do Gemini (usa a chave do Gemini)</option></select></label>
+  <label id="vGemBox">Voz neural<select id="vGem">
+    <option value="Charon">Charon · masculina, grave e firme</option><option value="Orus">Orus · masculina, firme</option><option value="Fenrir">Fenrir · masculina, enérgica</option><option value="Iapetus">Iapetus · masculina, clara</option><option value="Algenib">Algenib · masculina, rouca</option><option value="Alnilam">Alnilam · masculina, séria</option><option value="Schedar">Schedar · masculina, equilibrada</option><option value="Puck">Puck · masculina, animada</option><option value="Kore">Kore · feminina, firme</option><option value="Aoede">Aoede · feminina, leve</option>
+  </select></label>
+  <p id="vGemStat"></p>
+  <label id="vDevBox">Voz do Jarvis<select id="vSel"></select></label>
   <label>Tom <b id="vPitchV"></b><input id="vPitch" type="range" min="0.5" max="1.5" step="0.05"></label>
   <label>Velocidade <b id="vRateV"></b><input id="vRate" type="range" min="0.7" max="1.5" step="0.05"></label>
   <div class="btns"><button id="vTest">Testar voz</button></div>
@@ -154,7 +159,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-12-12-01';
+window.JARVIS_VERSION = '2026-12-12-02';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -495,16 +500,63 @@ window.JARVIS_VERSION = '2026-12-12-01';
   $('vSel').onchange = () => { K.vName = $('vSel').value; saveK(); pickVoice(); };
   $('vPitch').oninput = () => { K.vPitch = Number($('vPitch').value); saveK(); paintVoiceCfg(); };
   $('vRate').oninput = () => { K.vRate = Number($('vRate').value); saveK(); paintVoiceCfg(); };
-  $('vTest').onclick = () => {
-    if (!('speechSynthesis' in window)) { addMsg('err', 'Este navegador não tem voz sintetizada.'); return; }
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance('Às suas ordens, senhor Marinho. Todos os sistemas operacionais.');
-    u.lang = ptVoice?.lang || 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = vRate(); u.pitch = vPitch();
-    speechSynthesis.speak(u);
+  const paintEng = () => { const g = K.vEng === 'gemini'; $('vEng').value = g ? 'gemini' : 'device'; $('vGem').value = K.vGem || 'Charon'; $('vGemBox').style.display = g ? '' : 'none'; $('vDevBox').style.display = g ? 'none' : ''; $('vGemStat').textContent = g ? (K.gemini ? 'Tom e velocidade valem só para a voz do aparelho. Se a voz neural falhar, o Jarvis usa a do aparelho e avisa.' : 'Cole a chave do Gemini acima para usar a voz neural.') : ''; };
+  paintEng();
+  $('vEng').onchange = () => { K.vEng = $('vEng').value; saveK(); paintEng(); };
+  $('vGem').onchange = () => { K.vGem = $('vGem').value; saveK(); };
+  $('vTest').onclick = () => { const was = S.voice; S.voice = true; speak('Às suas ordens, senhor Marinho. Todos os sistemas operacionais.'); S.voice = was; };
+
+  // ---------- Voz neural (Gemini TTS) ----------
+  const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview'];
+  let ttsAudio = null, ttsSeq = 0, ttsWarned = false;
+  const pcmToWav = (b64, rate) => {
+    const pcm = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), h = new ArrayBuffer(44), d = new DataView(h);
+    const w = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); d.setUint32(4, 36 + pcm.length, true); w(8, 'WAVE'); w(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+    d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, pcm.length, true);
+    return URL.createObjectURL(new Blob([h, pcm], { type: 'audio/wav' }));
   };
+  async function geminiTTS(text) {
+    const body = JSON.stringify({ contents: [{ parts: [{ text: 'Leia em português do Brasil, com voz calma, grave e elegante de assistente de inteligência artificial: ' + text }] }],
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: K.vGem || 'Charon' } } } } });
+    let last = '';
+    for (const m of TTS_MODELS) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': K.gemini }, body });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { last += (last ? ' | ' : '') + m + ': ' + (j.error?.message || 'HTTP ' + r.status); continue; }
+        const part = (j.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+        if (!part) { last += (last ? ' | ' : '') + m + ': resposta sem áudio'; continue; }
+        const rate = Number((part.inlineData.mimeType || '').match(/rate=(\d+)/)?.[1] || 24000);
+        return pcmToWav(part.inlineData.data, rate);
+      } catch (e) { last += (last ? ' | ' : '') + m + ': ' + (e.message || 'rede'); }
+    }
+    throw new Error(last);
+  }
   function speak(text) {
-    if (!S.voice || !('speechSynthesis' in window)) { setPhase(S.wake ? 'wake' : 'idle'); return; }
+    if (!S.voice) { setPhase(S.wake ? 'wake' : 'idle'); return; }
     stopSpeak();
+    if (K.vEng === 'gemini' && K.gemini) {
+      const my = ++ttsSeq, clean = text.replace(/[*#_`>\[\]]/g, '').slice(0, 1500);
+      const done = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
+      if (S.wake) stopRec();
+      setPhase('think');
+      geminiTTS(clean).then(url => {
+        if (my !== ttsSeq) return;
+        ttsAudio = new Audio(url); ttsAudio.onplay = () => setPhase('speak');
+        ttsAudio.onended = ttsAudio.onerror = () => { URL.revokeObjectURL(url); done(); };
+        ttsAudio.play().catch(e => { addMsg('err', 'O navegador bloqueou o áudio (' + e.message + '). Toque na tela e tente de novo.'); done(); });
+      }).catch(e => {
+        if (my !== ttsSeq) return;
+        if (!ttsWarned) { addMsg('err', 'Voz neural do Gemini falhou (' + e.message + '). Usando a voz do aparelho.'); ttsWarned = true; }
+        deviceSpeak(clean);
+      });
+      return;
+    }
+    deviceSpeak(text);
+  }
+  function deviceSpeak(text) {
+    if (!('speechSynthesis' in window)) { setPhase(S.wake ? 'wake' : 'idle'); return; }
     const u = new SpeechSynthesisUtterance(text.replace(/[*#_`>\[\]]/g, ''));
     u.lang = ptVoice?.lang || 'pt-BR'; if (ptVoice) u.voice = ptVoice; u.rate = vRate(); u.pitch = vPitch();
     u.onstart = () => setPhase('speak');
@@ -512,7 +564,7 @@ window.JARVIS_VERSION = '2026-12-12-01';
     if (S.wake) stopRec();
     speechSynthesis.speak(u);
   }
-  function stopSpeak() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  function stopSpeak() { ttsSeq++; if (ttsAudio) { try { ttsAudio.pause(); } catch {} ttsAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
   // ---------- Voz: entrada ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

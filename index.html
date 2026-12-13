@@ -14,11 +14,14 @@
   header h1{font-size:24px;letter-spacing:.38em;color:var(--c);font-weight:600;text-shadow:0 0 14px rgba(58,215,255,.6)}
   header button{background:none;border:1px solid rgba(58,215,255,.4);color:var(--txt);border-radius:12px;font-size:22px;width:52px;height:48px}
   #stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:6px 16px}
-  #holo{width:min(86vw,54vh,480px);aspect-ratio:1;perspective:900px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #holo{width:min(84vw,48vh,480px);aspect-ratio:1;perspective:900px;cursor:pointer;-webkit-tap-highlight-color:transparent}
   #face{width:100%;height:100%;display:block;border-radius:50%;transform-style:preserve-3d}
   #state{font-size:clamp(24px,6.4vw,32px);letter-spacing:.22em;text-transform:uppercase;color:var(--c);text-align:center;text-shadow:0 0 12px rgba(58,215,255,.5)}
   body.speak #state{color:var(--c2);text-shadow:0 0 12px rgba(255,179,71,.5)}
   #hint{font-size:18px;color:var(--dim);text-align:center;max-width:540px;min-height:1.3em}
+  #mic{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:600;letter-spacing:.15em;padding:16px 34px;border-radius:999px;border:2px solid var(--c);background:rgba(58,215,255,.18);color:var(--txt);box-shadow:0 0 24px rgba(58,215,255,.35)}
+  #mic svg{width:30px;height:30px}
+  body:not(.idle) #mic{border-color:var(--err);background:rgba(255,90,90,.18);box-shadow:0 0 24px rgba(255,90,90,.35)}
   #err{font-size:17px;color:var(--err);text-align:center;max-width:560px}
   #log{max-height:26vh;overflow:auto;padding:0 16px 6px;display:flex;flex-direction:column;gap:8px}
   .m{padding:10px 14px;border-radius:14px;font-size:18px;line-height:1.4;max-width:92%;white-space:pre-wrap}
@@ -52,6 +55,7 @@
   <div id="state">Em espera</div>
   <div id="hint"></div>
   <div id="err"></div>
+  <button id="mic" aria-label="Falar com o Jarvis"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg><span id="micTxt">FALAR</span></button>
 </main>
 <div id="log"></div>
 <footer>
@@ -99,7 +103,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-04';
+window.JARVIS_VERSION = '2026-12-13-05';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -130,9 +134,9 @@ window.JARVIS_VERSION = '2026-12-13-04';
   // ---------- Interface ----------
   const LABEL = { idle: 'Em espera', connect: 'Conectando', listen: 'Ouvindo', think: 'Pensando', speak: 'Falando' };
   let phase = 'idle';
-  const hintFor = p => p === 'idle' ? 'Toque no rosto para conversar. Ele continua ouvindo até você tocar de novo.'
+  const hintFor = p => p === 'idle' ? 'Toque em FALAR e converse. Ele continua ouvindo até você tocar em ENCERRAR.'
     : engine === 'live' ? 'Fale à vontade; pode interromper falando por cima. Toque para encerrar.' : 'Fale quando estiver “Ouvindo”. Toque para encerrar.';
-  const setPhase = p => { if (phase !== p) diag('fase: ' + p + (engine ? ' (' + engine + ')' : '')); phase = p; document.body.className = p; $('state').textContent = LABEL[p] || p; $('hint').textContent = hintFor(p); };
+  const setPhase = p => { const mt = document.getElementById('micTxt'); if (mt) mt.textContent = p === 'idle' ? 'FALAR' : 'ENCERRAR'; if (phase !== p) diag('fase: ' + p + (engine ? ' (' + engine + ')' : '')); phase = p; document.body.className = p; $('state').textContent = LABEL[p] || p; $('hint').textContent = hintFor(p); };
   const showErr = t => { $('err').textContent = t || ''; if (t) diag('AVISO: ' + t); };
   const addMsg = (who, text) => { const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; $('log').appendChild(d); $('log').scrollTop = 1e9; return d; };
   H.slice(-6).forEach(x => addMsg(x.role === 'user' ? 'u' : 'j', x.text));
@@ -422,6 +426,7 @@ window.JARVIS_VERSION = '2026-12-13-04';
     try { wake && wake.release(); } catch {} wake = null;
   }
   $('holo').onclick = () => active ? stop() : start();
+  $('mic').onclick = () => active ? stop() : start();
   document.addEventListener('visibilitychange', async () => { if (active && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock?.request('screen'); } catch {} } });
 
   // Texto digitado

@@ -99,7 +99,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-02';
+window.JARVIS_VERSION = '2026-12-13-03';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -444,6 +444,21 @@ window.JARVIS_VERSION = '2026-12-13-02';
     if (!list.length) $('avInfo').textContent = '';
   };
   loadFrames();
+  // Avatar do dono: guardado criptografado no site (avatar.enc). Só abre com a chave que vem no link pessoal (#av=...), que nunca vai ao servidor.
+  (async () => {
+    const m = location.hash.match(/av=([A-Za-z0-9_-]+)/);
+    if (m) { K.avKey = m[1]; saveK(); history.replaceState(null, '', location.pathname + location.search); }
+    if (!K.avKey || localStorage.getItem('jarvis2_frames')) return;
+    try {
+      $('avInfo').textContent = 'Baixando seu avatar…';
+      const r = await fetch('avatar.enc?v=' + window.JARVIS_VERSION, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const raw = Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
+      const key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(K.avKey)), 'AES-GCM', false, ['decrypt']);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12));
+      localStorage.setItem('jarvis2_frames', new TextDecoder().decode(plain)); localStorage.removeItem('jarvis2_face'); faceImg = null; loadFrames();
+      diag('avatar pessoal carregado');
+    } catch (e) { diag('avatar pessoal falhou: ' + e.message); $('avInfo').textContent = 'Não consegui abrir seu avatar (' + e.message + ').'; }
+  })();
   const AVS = { cur: 0, prev: 0, fade: 1, last: 0, quietSince: 0, lastLv: 0 };
   function pickFrame(lv, now) {
     const n = frames.length; if (n < 2) return;

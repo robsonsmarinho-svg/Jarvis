@@ -159,7 +159,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-12-12-03';
+window.JARVIS_VERSION = '2026-12-12-04';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -223,7 +223,7 @@ window.JARVIS_VERSION = '2026-12-12-03';
   window.addEventListener('load', () => { checkLogin(); if (!K.gemini && !K.openrouter && !isLogged()) setTimeout(openCfg, 500); });
 
   // ---------- Motores via Puter ----------
-  const SYSTEM_BASE = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: frases curtas, sem markdown, sem listas longas, sem emojis. Se não souber, diga que não sabe. Nunca invente números.`;
+  const SYSTEM_BASE = `Você é JARVIS, assistente pessoal de Robson Marinho. Responda em português do Brasil, direto ao ponto, tom profissional e levemente espirituoso. Suas respostas serão lidas em voz alta: no máximo 3 frases curtas, a primeira já com a resposta principal; sem markdown, sem listas, sem emojis. Só se estenda quando o pedido exigir. Se não souber, diga que não sabe. Nunca invente números.`;
   const SYSTEM_GEMINI = SYSTEM_BASE + ` Você roda sobre o modelo Gemini, do Google. Neste modo o GPT e o Claude NÃO estão conectados: se perguntarem, diga isso com clareza. Nunca afirme que consultou, viu ou falou com outra IA, sistema, arquivo ou tela que você não recebeu nesta conversa. Quando receber foto ou vídeo, descreva só o que dá para ver e diga quando algo não está claro.`;
   let SYSTEM = SYSTEM_BASE;
   const CLAUDE_HINTS = /\b(analis|anális|relat[oó]rio|planilha|c[oó]digo|programa|revis|escrev|redij|e-?mail|resum|estrat[eé]g|plano|compar|explique|document|sap|estoque|invent[aá]rio|kpi|dashboard)/i;
@@ -280,7 +280,7 @@ window.JARVIS_VERSION = '2026-12-12-03';
       const ver = n => parseFloat((n.match(/gemini-([\d.]+)/) || [0, 0])[1]);
       names.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
     } catch {}
-    names = ['gemini-flash-latest', 'gemini-flash-lite-latest', ...names.filter(n => !/latest/.test(n))];
+    names = ['gemini-flash-lite-latest', 'gemini-flash-latest', ...names.filter(n => !/latest/.test(n))];
     return (gModels = names);
   }
   async function callGemini(model, h, att = []) {
@@ -517,7 +517,7 @@ window.JARVIS_VERSION = '2026-12-12-03';
     return URL.createObjectURL(new Blob([h, pcm], { type: 'audio/wav' }));
   };
   async function geminiTTS(text) {
-    const body = JSON.stringify({ contents: [{ parts: [{ text: 'Leia em português do Brasil, com voz calma, grave e elegante de assistente de inteligência artificial: ' + text }] }],
+    const body = JSON.stringify({ contents: [{ parts: [{ text }] }],
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: K.vGem || 'Charon' } } } } });
     let last = '';
     for (const m of TTS_MODELS) {
@@ -537,20 +537,31 @@ window.JARVIS_VERSION = '2026-12-12-03';
     if (!S.voice) { setPhase(S.wake ? 'wake' : 'idle'); return; }
     stopSpeak();
     if ((K.vEng || 'gemini') === 'gemini' && K.gemini) {
-      const my = ++ttsSeq, clean = text.replace(/[*#_`>\[\]]/g, '').slice(0, 1500);
+      const my = ++ttsSeq, clean = text.replace(/[*#_`>\[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+      // 2 pedaços: a 1ª frase sai rápido; o resto é gerado enquanto ela toca (máx. 2 chamadas por resposta)
+      const m = clean.match(/^(.{20,220}?[.!?…])\s+(.+)$/);
+      const parts = m ? [m[1], m[2]] : [clean];
       const done = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
       if (S.wake) stopRec();
       setPhase('think');
-      geminiTTS(clean).then(url => {
-        if (my !== ttsSeq) return;
-        ttsAudio = new Audio(url); ttsAudio.onplay = () => setPhase('speak');
-        ttsAudio.onended = ttsAudio.onerror = () => { URL.revokeObjectURL(url); done(); };
-        ttsAudio.play().catch(e => { addMsg('err', 'O navegador bloqueou o áudio (' + e.message + '). Toque na tela e tente de novo.'); done(); });
-      }).catch(e => {
+      const jobs = parts.map(t => geminiTTS(t));
+      jobs.forEach(j => j.catch(() => {}));
+      const fail = (e, i) => {
         if (my !== ttsSeq) return;
         if (!ttsWarned) { addMsg('err', 'Voz neural do Gemini falhou (' + e.message + '). Usando a voz do aparelho.'); ttsWarned = true; }
-        deviceSpeak(clean);
-      });
+        deviceSpeak(parts.slice(i).join(' '));
+      };
+      const play = i => {
+        if (i >= parts.length) return done();
+        jobs[i].then(url => {
+          if (my !== ttsSeq) { URL.revokeObjectURL(url); return; }
+          ttsAudio = new Audio(url); ttsAudio.onplay = () => setPhase('speak');
+          ttsAudio.onended = () => { URL.revokeObjectURL(url); if (my === ttsSeq) play(i + 1); };
+          ttsAudio.onerror = () => { URL.revokeObjectURL(url); fail(new Error('áudio inválido'), i); };
+          ttsAudio.play().catch(e => { addMsg('err', 'O navegador bloqueou o áudio (' + e.message + '). Toque na tela e tente de novo.'); done(); });
+        }).catch(e => fail(e, i));
+      };
+      play(0);
       return;
     }
     deviceSpeak(text);

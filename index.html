@@ -78,10 +78,12 @@
     </select></label>
   <label>Voz do aparelho<select id="kDevV"></select></label>
 
-  <h3>Meu rosto</h3>
-  <p>Escolha uma foto de frente, com o rosto no centro. Depois toque no centro da sua boca na foto.</p>
-  <div class="row"><button id="bPhoto">Escolher foto</button><button id="bSelfie">Tirar selfie</button><button id="bNoFace">Remover rosto</button></div>
-  <input id="fPhoto" type="file" accept="image/*" hidden>
+  <h3>Meu avatar</h3>
+  <p>Melhor resultado: escolha os GIFs do seu avatar falando (pode escolher vários de uma vez). O Jarvis separa os quadros e troca a boca conforme o áudio. Também aceita uma foto comum de frente.</p>
+  <p>As imagens ficam só neste aparelho; não vão para o GitHub.</p>
+  <div class="row"><button id="bPhoto">Escolher GIFs ou fotos</button><button id="bSelfie">Tirar selfie</button><button id="bNoFace">Remover avatar</button></div>
+  <p id="avInfo"></p>
+  <input id="fPhoto" type="file" accept="image/*" multiple hidden>
   <input id="fSelfie" type="file" accept="image/*" capture="user" hidden>
   <canvas id="calib" width="360" height="360"></canvas>
   <p id="calibTip"></p>
@@ -97,7 +99,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-01';
+window.JARVIS_VERSION = '2026-12-13-02';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -434,7 +436,58 @@ window.JARVIS_VERSION = '2026-12-13-01';
   $('inp').onkeydown = e => { if (e.key === 'Enter') $('send').onclick(); };
 
   // ---------- Rosto: foto animada com boca acompanhando a voz ----------
-  let faceImg = null;
+  let faceImg = null, frames = [];
+  const loadFrames = () => {
+    let list = []; try { list = JSON.parse(localStorage.getItem('jarvis2_frames') || '[]'); } catch {}
+    frames = []; let n = 0;
+    list.forEach((d, i) => { const im = new Image(); im.onload = () => { frames[i] = im; n++; if (n === list.length) $('avInfo').textContent = 'Avatar com ' + n + ' quadros carregado.'; }; im.src = d; });
+    if (!list.length) $('avInfo').textContent = '';
+  };
+  loadFrames();
+  const AVS = { cur: 0, prev: 0, fade: 1, last: 0, quietSince: 0, lastLv: 0 };
+  function pickFrame(lv, now) {
+    const n = frames.length; if (n < 2) return;
+    if (lv > 0.12) {
+      AVS.quietSince = 0;
+      const rising = lv - AVS.lastLv > 0.05;
+      if ((rising && now - AVS.last > 90) || now - AVS.last > 260 || AVS.cur === 0) {
+        let k = AVS.cur; for (let tries = 0; tries < 6 && (k === AVS.cur || k === 0); tries++) k = 1 + Math.floor(Math.random() * (n - 1));
+        AVS.prev = AVS.cur; AVS.cur = k; AVS.fade = 0; AVS.last = now;
+      }
+    } else {
+      if (!AVS.quietSince) AVS.quietSince = now;
+      if (AVS.cur !== 0 && now - AVS.quietSince > 140) { AVS.prev = AVS.cur; AVS.cur = 0; AVS.fade = 0; AVS.last = now; }
+    }
+    AVS.lastLv = lv;
+  }
+  function drawFramesAvatar(R, now) {
+    pickFrame(mouthSm, now);
+    AVS.fade = Math.min(1, AVS.fade + 0.28);
+    const sz = R * 1.9, o = R - sz / 2;
+    cx.save(); cx.beginPath(); cx.arc(R, R, R * 0.95, 0, Math.PI * 2); cx.clip();
+    const a = frames[AVS.prev], b = frames[AVS.cur];
+    if (a && AVS.fade < 1) { cx.globalAlpha = 1; cx.drawImage(a, o, o, sz, sz); }
+    if (b) { cx.globalAlpha = a && AVS.fade < 1 ? AVS.fade : 1; cx.drawImage(b, o, o, sz, sz); }
+    cx.globalAlpha = 1;
+    const v = cx.createRadialGradient(R, R, R * 0.62, R, R, R * 0.96); v.addColorStop(0, 'rgba(4,7,12,0)'); v.addColorStop(1, 'rgba(4,7,12,.85)');
+    cx.fillStyle = v; cx.fillRect(0, 0, W, W);
+    cx.restore();
+  }
+  function drawStateFx(R, t, col) {
+    if (phase === 'listen') {
+      cx.save(); cx.translate(R, R); cx.strokeStyle = 'rgba(' + col + ',.8)'; cx.lineWidth = W * 0.006;
+      for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, h = R * (0.03 + 0.04 * Math.abs(Math.sin(t * 6 + i * 0.7))); cx.beginPath(); cx.moveTo(Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9); cx.lineTo(Math.cos(a) * (R * 0.9 + h), Math.sin(a) * (R * 0.9 + h)); cx.stroke(); }
+      cx.restore();
+    } else if (phase === 'think' || phase === 'connect') {
+      cx.save(); cx.translate(R, R); cx.fillStyle = 'rgba(' + col + ',.9)';
+      for (let i = 0; i < 18; i++) { const a = t * (1.5 + (i % 3) * 0.5) + i * 0.35, r = R * (0.86 + 0.06 * Math.sin(t * 3 + i)); cx.beginPath(); cx.arc(Math.cos(a) * r, Math.sin(a) * r, W * 0.006, 0, Math.PI * 2); cx.fill(); }
+      cx.restore();
+    } else if (phase === 'speak') {
+      cx.save(); cx.translate(R, R); cx.strokeStyle = 'rgba(' + col + ',.85)'; cx.lineWidth = W * 0.005; cx.beginPath();
+      for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, r = R * 0.9 + R * 0.05 * mouthSm * Math.sin(i * 0.9 + t * 20) * Math.sin(i * 0.23 + t * 7); const x = Math.cos(a) * r, y = Math.sin(a) * r; i ? cx.lineTo(x, y) : cx.moveTo(x, y); }
+      cx.stroke(); cx.restore();
+    }
+  }
   const loadFace = () => { const d = localStorage.getItem('jarvis2_face'); if (!d) { faceImg = null; return; } const im = new Image(); im.onload = () => { faceImg = im; drawCalib(); }; im.src = d; };
   loadFace();
   const cv = $('face'), cx = cv.getContext('2d'), W = cv.width;
@@ -443,7 +496,9 @@ window.JARVIS_VERSION = '2026-12-13-01';
     const t = ts / 1000, lv = mouthLevel(); mouthSm += (lv - mouthSm) * 0.45;
     cx.clearRect(0, 0, W, W);
     const R = W / 2;
-    if (faceImg) {
+    if (frames.length >= 2 && frames[0]) {
+      drawFramesAvatar(R, ts);
+    } else if (faceImg) {
       cx.save(); cx.beginPath(); cx.arc(R, R, R * 0.92, 0, Math.PI * 2); cx.clip();
       cx.drawImage(faceImg, R - R * 0.92, R - R * 0.92, R * 1.84, R * 1.84);
       const S = R * 1.84, ox = R - R * 0.92, mx = ox + (K.mx ?? 0.5) * S, my = ox + (K.my ?? 0.7) * S, mw = S * (K.mw ?? 0.2);
@@ -475,13 +530,14 @@ window.JARVIS_VERSION = '2026-12-13-01';
     }
     // anéis
     const col = phase === 'speak' ? '255,179,71' : '58,215,255';
-    cx.lineWidth = W * 0.008; cx.strokeStyle = 'rgba(' + col + ',.85)'; cx.beginPath(); cx.arc(R, R, R * 0.94, 0, Math.PI * 2); cx.stroke();
+    cx.lineWidth = W * 0.008; cx.strokeStyle = 'rgba(' + col + ',' + (phase === 'idle' ? (0.55 + 0.35 * Math.sin(t * 2)).toFixed(2) : '.85') + ')'; cx.beginPath(); cx.arc(R, R, R * 0.94, 0, Math.PI * 2); cx.stroke();
     cx.save(); cx.translate(R, R); cx.rotate(t * (phase === 'think' || phase === 'connect' ? 2.2 : 0.35));
     cx.lineWidth = W * 0.012; cx.strokeStyle = 'rgba(' + col + ',.55)'; cx.setLineDash([W * 0.05, W * 0.03]); cx.beginPath(); cx.arc(0, 0, R * 0.985, 0, Math.PI * 2); cx.stroke();
     cx.restore(); cx.setLineDash([]);
-    // movimento 3D da cabeça
-    const nod = mouthSm * 3;
-    cv.style.transform = 'rotateY(' + (Math.sin(t * 0.6) * 9).toFixed(2) + 'deg) rotateX(' + (Math.sin(t * 0.45) * 4 + nod).toFixed(2) + 'deg)';
+    drawStateFx(R, t, col);
+    // movimento 3D sutil
+    const amp = frames.length >= 2 ? 0.45 : 1, nod = mouthSm * 3 * amp;
+    cv.style.transform = 'rotateY(' + (Math.sin(t * 0.6) * 9 * amp).toFixed(2) + 'deg) rotateX(' + (Math.sin(t * 0.45) * 4 * amp + nod).toFixed(2) + 'deg)';
     cv.style.filter = 'drop-shadow(0 0 ' + Math.round(18 + mouthSm * 30) + 'px rgba(' + col + ',.55))';
     requestAnimationFrame(frame);
   }
@@ -503,7 +559,33 @@ window.JARVIS_VERSION = '2026-12-13-01';
   $('bClear').onclick = () => { H = []; saveH(); $('log').innerHTML = ''; };
   $('bPhoto').onclick = () => $('fPhoto').click();
   $('bSelfie').onclick = () => $('fSelfie').click();
-  $('bNoFace').onclick = () => { localStorage.removeItem('jarvis2_face'); faceImg = null; drawCalib(); };
+  $('bNoFace').onclick = () => { localStorage.removeItem('jarvis2_face'); localStorage.removeItem('jarvis2_frames'); faceImg = null; frames = []; $('avInfo').textContent = ''; drawCalib(); };
+  const toFrame = src => { const w = src.displayWidth || src.naturalWidth || src.width, h = src.displayHeight || src.naturalHeight || src.height, s = Math.min(w, h), c = document.createElement('canvas'); c.width = c.height = 480; c.getContext('2d').drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 480, 480); return c.toDataURL('image/jpeg', 0.85); };
+  async function framesFromFile(f) {
+    if (/gif/i.test(f.type) && 'ImageDecoder' in window) {
+      const dec = new ImageDecoder({ data: await f.arrayBuffer(), type: f.type }); await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount, out = [];
+      for (let i = 0; i < n; i++) { const { image } = await dec.decode({ frameIndex: i }); out.push(toFrame(image)); image.close(); }
+      dec.close(); return out;
+    }
+    const url = URL.createObjectURL(f); const im = new Image(); await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; }); URL.revokeObjectURL(url);
+    return [toFrame(im)];
+  }
+  const onPickMany = async e => {
+    const files = [...(e.target.files || [])]; e.target.value = ''; if (!files.length) return;
+    $('avInfo').textContent = 'Preparando avatar…';
+    try {
+      let all = []; for (const f of files) all = all.concat(await framesFromFile(f));
+      diag('avatar: ' + files.length + ' arquivo(s), ' + all.length + ' quadro(s)');
+      if (all.length >= 2) {
+        localStorage.setItem('jarvis2_frames', JSON.stringify(all.slice(0, 40))); localStorage.removeItem('jarvis2_face'); faceImg = null; loadFrames(); drawCalib();
+        $('avInfo').textContent = 'Avatar com ' + Math.min(all.length, 40) + ' quadros pronto. O primeiro quadro é o rosto em espera (boca fechada).';
+      } else {
+        localStorage.removeItem('jarvis2_frames'); frames = []; localStorage.setItem('jarvis2_face', all[0].replace(/^data:image\/jpeg/, 'data:image/jpeg')); K.mx = 0.5; K.my = 0.7; saveK(); loadFace();
+        $('avInfo').textContent = 'Foto carregada. Toque no centro da sua boca abaixo.';
+      }
+    } catch (err) { $('avInfo').textContent = 'Não consegui ler as imagens (' + err.message + ').'; diag('avatar falhou: ' + err.message); }
+  };
   const onPick = e => {
     const f = e.target.files?.[0]; if (!f) return; e.target.value = '';
     const url = URL.createObjectURL(f), im = new Image();
@@ -515,10 +597,10 @@ window.JARVIS_VERSION = '2026-12-13-01';
     };
     im.src = url;
   };
-  $('fPhoto').onchange = onPick; $('fSelfie').onchange = onPick;
+  $('fPhoto').onchange = onPickMany; $('fSelfie').onchange = onPick;
   function drawCalib() {
     const c = $('calib'), g = c.getContext('2d');
-    if (!faceImg) { c.style.display = 'none'; $('calibTip').textContent = 'Sem foto: o Jarvis aparece como um núcleo de luz.'; return; }
+    if (!faceImg) { c.style.display = 'none'; $('calibTip').textContent = frames.length ? '' : 'Sem avatar: o Jarvis aparece como um núcleo de luz.'; return; }
     c.style.display = 'block'; g.drawImage(faceImg, 0, 0, c.width, c.height);
     const x = (K.mx ?? 0.5) * c.width, y = (K.my ?? 0.7) * c.height, w = (K.mw ?? 0.2) * c.width;
     g.strokeStyle = '#3ad7ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, w, w * 0.35, 0, 0, Math.PI * 2); g.stroke();

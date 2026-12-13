@@ -159,7 +159,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-12-12-02';
+window.JARVIS_VERSION = '2026-12-12-03';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -500,7 +500,7 @@ window.JARVIS_VERSION = '2026-12-12-02';
   $('vSel').onchange = () => { K.vName = $('vSel').value; saveK(); pickVoice(); };
   $('vPitch').oninput = () => { K.vPitch = Number($('vPitch').value); saveK(); paintVoiceCfg(); };
   $('vRate').oninput = () => { K.vRate = Number($('vRate').value); saveK(); paintVoiceCfg(); };
-  const paintEng = () => { const g = K.vEng === 'gemini'; $('vEng').value = g ? 'gemini' : 'device'; $('vGem').value = K.vGem || 'Charon'; $('vGemBox').style.display = g ? '' : 'none'; $('vDevBox').style.display = g ? 'none' : ''; $('vGemStat').textContent = g ? (K.gemini ? 'Tom e velocidade valem só para a voz do aparelho. Se a voz neural falhar, o Jarvis usa a do aparelho e avisa.' : 'Cole a chave do Gemini acima para usar a voz neural.') : ''; };
+  const paintEng = () => { const g = (K.vEng || 'gemini') === 'gemini'; $('vEng').value = g ? 'gemini' : 'device'; $('vGem').value = K.vGem || 'Charon'; $('vGemBox').style.display = g ? '' : 'none'; $('vDevBox').style.display = g ? 'none' : ''; $('vGemStat').textContent = g ? (K.gemini ? 'Tom e velocidade valem só para a voz do aparelho. Se a voz neural falhar, o Jarvis usa a do aparelho e avisa.' : 'Cole a chave do Gemini acima para usar a voz neural.') : ''; };
   paintEng();
   $('vEng').onchange = () => { K.vEng = $('vEng').value; saveK(); paintEng(); };
   $('vGem').onchange = () => { K.vGem = $('vGem').value; saveK(); };
@@ -536,7 +536,7 @@ window.JARVIS_VERSION = '2026-12-12-02';
   function speak(text) {
     if (!S.voice) { setPhase(S.wake ? 'wake' : 'idle'); return; }
     stopSpeak();
-    if (K.vEng === 'gemini' && K.gemini) {
+    if ((K.vEng || 'gemini') === 'gemini' && K.gemini) {
       const my = ++ttsSeq, clean = text.replace(/[*#_`>\[\]]/g, '').slice(0, 1500);
       const done = () => { setPhase(S.wake ? 'wake' : 'idle'); if (S.wake) startRec(); };
       if (S.wake) stopRec();

@@ -119,6 +119,7 @@
       <button data-m="duelo" title="As duas respondem lado a lado (custa o dobro)">Duelo</button>
     </div>
     <span class="spacer"></span>
+    <button class="tog" id="tLive" title="Conversa em tempo real com o Gemini (voz para voz)">Ao vivo</button>
     <button class="tog on" id="tVoice" title="Ler respostas em voz alta">Voz</button>
     <button class="tog" id="tWake" title="Escuta contínua: diga 'Jarvis, ...'">Wake</button>
     <button class="tog" id="tClear" title="Limpar conversa">Limpar</button>
@@ -159,7 +160,7 @@
 </div>
 <script>
 // Atualiza sozinho quando houver versão nova publicada (evita página antiga guardada no navegador)
-window.JARVIS_VERSION = '2026-12-12-04';
+window.JARVIS_VERSION = '2026-12-12-05';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -577,6 +578,96 @@ window.JARVIS_VERSION = '2026-12-12-04';
   }
   function stopSpeak() { ttsSeq++; if (ttsAudio) { try { ttsAudio.pause(); } catch {} ttsAudio = null; } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
+
+  // ---------- Ao vivo: Gemini Live API (voz para voz, tempo real) ----------
+  const LIVE_MODELS = ['gemini-2.5-flash-native-audio-preview-12-2025', 'gemini-2.5-flash-native-audio-preview-09-2025'];
+  const LIVE_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+  const L = { ws: null, on: false, ready: false, ctxIn: null, ctxOut: null, stream: null, node: null, src: null, sink: null, next: 0, playing: [], userMsg: null, botMsg: null, userText: '', botText: '', errs: [] };
+  const liveOn = () => (K.live ?? true) && !!K.gemini;
+  const WORKLET = "class P extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const c=i[0]&&i[0][0];if(c){this.b.push(new Float32Array(c));this.n+=c.length;if(this.n>=this.t()){const o=new Float32Array(this.n);let k=0;for(const a of this.b){o.set(a,k);k+=a.length}this.port.postMessage(o,[o.buffer]);this.b=[];this.n=0}}return true}t(){return Math.round(sampleRate/10)}}registerProcessor('pcm-cap',P)";
+  const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const toPcm16 = (f, rate) => {
+    const r = rate / 16000, n = Math.floor(f.length / r), o = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let sum = 0; for (let j = a; j < b && j < f.length; j++) sum += f[j]; const v = Math.max(-1, Math.min(1, sum / (b - a))); o[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    return new Uint8Array(o.buffer);
+  };
+  function liveStopAudio() { L.playing.forEach(x => { try { x.stop(); } catch {} }); L.playing = []; if (L.ctxOut) L.next = L.ctxOut.currentTime; }
+  function livePlay(data, mime) {
+    const rate = Number((mime || '').match(/rate=(\d+)/)?.[1] || 24000);
+    const bin = atob(data), n = bin.length >> 1, f = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
+    if (!n) return;
+    const buf = L.ctxOut.createBuffer(1, n, rate); buf.copyToChannel(f, 0);
+    const x = L.ctxOut.createBufferSource(); x.buffer = buf; x.connect(L.ctxOut.destination);
+    const t = Math.max(L.ctxOut.currentTime + 0.03, L.next); x.start(t); L.next = t + buf.duration;
+    L.playing.push(x); setPhase('speak');
+    x.onended = () => { L.playing = L.playing.filter(y => y !== x); if (!L.playing.length && L.on) setPhase('listen'); };
+  }
+  function liveSystem() {
+    const recent = S.history.slice(-8).map(m => (m.role === 'user' ? 'Robson: ' : 'Jarvis: ') + m.content).join('\n').slice(-2500);
+    return SYSTEM_BASE + ' Esta é uma conversa por voz em tempo real e você roda sobre o Gemini. Fale em português do Brasil, com voz calma, grave e elegante; vá direto ao ponto.' + (recent ? '\nConversa recente, para contexto:\n' + recent : '');
+  }
+  async function liveStart() {
+    if (L.on) return;
+    stopSpeak(); if (recOn) stopRec();
+    L.on = true; L.errs = []; $('mic').classList.add('live'); setPhase('think');
+    try {
+      L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      L.ctxOut = new AudioContext(); L.next = 0;
+      try { L.ctxIn = new AudioContext({ sampleRate: 16000 }); } catch { L.ctxIn = new AudioContext(); }
+      await L.ctxIn.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+      L.src = L.ctxIn.createMediaStreamSource(L.stream); L.node = new AudioWorkletNode(L.ctxIn, 'pcm-cap');
+      L.sink = L.ctxIn.createGain(); L.sink.gain.value = 0;
+      L.src.connect(L.node); L.node.connect(L.sink); L.sink.connect(L.ctxIn.destination);
+      L.node.port.onmessage = e => { if (L.ws && L.ws.readyState === 1 && L.ready) L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: toB64(toPcm16(e.data, L.ctxIn.sampleRate)), mimeType: 'audio/pcm;rate=16000' } } })); };
+    } catch (e) {
+      addMsg('err', 'Não consegui abrir o microfone para o modo Ao vivo (' + (e.message || e.name) + '). Libere a permissão no navegador.');
+      return liveStop();
+    }
+    liveConnect(0);
+  }
+  function liveConnect(i) {
+    const model = LIVE_MODELS[i];
+    if (!model) { addMsg('err', 'Modo Ao vivo indisponível (' + L.errs.join(' | ') + '). Desliguei o Ao vivo; o microfone volta ao modo normal.'); K.live = false; saveK(); $('tLive').classList.remove('on'); return liveStop(); }
+    L.ready = false;
+    let ws;
+    try { ws = new WebSocket(LIVE_URL + encodeURIComponent(K.gemini)); } catch (e) { L.errs.push(model + ': ' + e.message); return liveConnect(i + 1); }
+    L.ws = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ setup: { model: 'models/' + model,
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: K.vGem || 'Charon' } } } },
+      systemInstruction: { parts: [{ text: liveSystem() }] }, inputAudioTranscription: {}, outputAudioTranscription: {} } }));
+    ws.onmessage = async ev => { try { liveMsg(JSON.parse(typeof ev.data === 'string' ? ev.data : await ev.data.text())); } catch (e) { addMsg('err', 'Ao vivo: mensagem inválida do Google (' + e.message + ').'); } };
+    ws.onclose = ev => {
+      if (L.ws !== ws) return;
+      if (!L.ready && L.on) { L.errs.push(model + ': ' + (ev.reason || 'conexão recusada, código ' + ev.code)); return liveConnect(i + 1); }
+      if (L.on) { addMsg('err', 'Sessão Ao vivo encerrada (' + (ev.reason || 'código ' + ev.code) + '). Toque no microfone para reconectar.'); liveStop(); }
+    };
+  }
+  function liveMsg(m) {
+    if (m.setupComplete) { L.ready = true; setPhase('listen'); return; }
+    if (m.goAway) addMsg('err', 'O Google vai encerrar esta sessão Ao vivo em breve (limite de tempo da sessão).');
+    const c = m.serverContent; if (!c) return;
+    if (c.interrupted) liveStopAudio();
+    if (c.inputTranscription?.text) { L.userText += c.inputTranscription.text; if (!L.userMsg) L.userMsg = addMsg('user', ''); L.userMsg.lastChild.textContent = L.userText; log.scrollTop = log.scrollHeight; }
+    if (c.outputTranscription?.text) { L.botText += c.outputTranscription.text; if (!L.botMsg) L.botMsg = addMsg('ai', '', 'gemini'); L.botMsg.lastChild.textContent = L.botText; log.scrollTop = log.scrollHeight; }
+    (c.modelTurn?.parts || []).forEach(p => { if (p.inlineData?.data && S.voice) livePlay(p.inlineData.data, p.inlineData.mimeType); });
+    if (c.turnComplete) {
+      if (L.userText.trim()) S.history.push({ role: 'user', content: L.userText.trim() });
+      if (L.botText.trim()) S.history.push({ role: 'assistant', engine: 'gemini', content: L.botText.trim() });
+      save(); L.userMsg = L.botMsg = null; L.userText = L.botText = '';
+    }
+  }
+  function liveStop() {
+    L.on = false; L.ready = false;
+    const ws = L.ws; L.ws = null; try { ws && ws.close(); } catch {}
+    liveStopAudio();
+    try { L.src && L.src.disconnect(); L.node && L.node.disconnect(); L.sink && L.sink.disconnect(); } catch {}
+    if (L.stream) L.stream.getTracks().forEach(t => t.stop());
+    try { L.ctxIn && L.ctxIn.close(); } catch {} try { L.ctxOut && L.ctxOut.close(); } catch {}
+    L.ctxIn = L.ctxOut = L.stream = L.src = L.node = L.sink = null;
+    $('mic').classList.remove('live'); setPhase('idle');
+  }
+
   // ---------- Voz: entrada ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, recOn = false;
@@ -602,6 +693,7 @@ window.JARVIS_VERSION = '2026-12-12-04';
   function startRec() { if (!rec || recOn) return; try { rec.continuous = S.wake; rec.start(); recOn = true; $('mic').classList.add('live'); setPhase(S.wake ? 'wake' : 'listen'); } catch {} }
   function stopRec() { if (rec && recOn) { try { rec.stop(); } catch {} } }
   $('mic').onclick = () => {
+    if (liveOn()) return L.on ? liveStop() : liveStart();
     if (!rec) return addMsg('err', 'Reconhecimento de voz indisponível neste navegador. Use Chrome ou Edge.');
     stopSpeak(); recOn ? stopRec() : startRec();
   };
@@ -618,6 +710,19 @@ window.JARVIS_VERSION = '2026-12-12-04';
     S.wake = !S.wake; $('tWake').classList.toggle('on', S.wake);
     stopRec(); if (S.wake) setTimeout(startRec, 300); else setPhase('idle');
   };
+  $('tLive').classList.toggle('on', liveOn());
+  $('tLive').onclick = () => {
+    if (!K.gemini) { addMsg('err', 'O modo Ao vivo usa a chave do Gemini. Cole a chave no ⚙.'); return; }
+    K.live = !liveOn(); saveK(); if (!K.live && L.on) liveStop();
+    $('tLive').classList.toggle('on', liveOn());
+    addMsg('err', K.live ? 'Ao vivo ligado: toque no microfone e converse; toque de novo para encerrar.' : 'Ao vivo desligado: modo normal.');
+  };
+  { const sendOld = $('send').onclick;
+    $('send').onclick = () => {
+      const t = $('inp').value.trim();
+      if (L.on && L.ready && t) { addMsg('user', t); S.history.push({ role: 'user', content: t }); L.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true } })); $('inp').value = ''; return; }
+      sendOld();
+    }; }
   $('tClear').onclick = () => { S.history = []; log.innerHTML = ''; save(); };
 
   // ---------- Esfera holográfica (canvas) ----------

@@ -1,20 +1,14 @@
 # J.A.R.V.I.S.
 
-Assistente de voz em português com GPT e Claude via [Puter.js](https://puter.com), sem chave de API.
+Assistente de voz pessoal do Robson, publicado em https://robsonsmarinho-svg.github.io/Jarvis/
 
-**Abrir:** https://robsonsmarinho-svg.github.io/Jarvis/
+## Como usar
+1. Abra o ⚙ e cole a chave do Gemini (Google AI Studio). Ela fica só no aparelho.
+2. Toque em **FALAR** (ou no rosto) e converse. Ele continua ouvindo até você tocar em **ENCERRAR**.
+3. Se algo falhar: ⚙ → **Copiar diagnóstico**.
 
-1. Abra no app Chrome (celular ou PC), não pelo navegador interno de outros apps.
-2. Crie uma chave grátis em https://aistudio.google.com/apikey e cole no ⚙ (campo Gemini).
-3. Libere o microfone e fale, ou digite.
-
-Para **GPT e Claude de verdade**: crie uma chave em https://openrouter.ai/keys (com crédito, sem recarga automática) e cole no ⚙.
-
-Opcional: **Entrar no Puter** no ⚙ usa GPT e Claude pela sua conta Puter.
-
-**📎 Anexos:** fotos (reduzidas automaticamente) e vídeos de até 18 MB, analisados pelo Gemini.
-
-Modos: **Auto** (análise/SAP/código → Claude, conversa → GPT), **GPT**, **Claude**, **Duelo** (as duas respondem).
-**Wake**: escuta contínua, diga "Jarvis, ...".
-
-O uso sai da cota da sua conta Puter. Não envie dados confidenciais da empresa.
+## Como funciona
+- **Ao vivo** (padrão): voz para voz em tempo real pela Gemini Live API, com interrupção falando por cima.
+- **Clássico** (reserva automática): reconhecimento de voz do Chrome → Gemini em streaming → fala frase a frase (voz do aparelho ou voz neural do Gemini).
+- **Avatar**: quadros do avatar do dono trocados conforme o volume da voz, com efeito holográfico 3D. O avatar do dono fica criptografado em `avatar.enc` e só abre com o link pessoal; também é possível carregar GIFs ou fotos pelo ⚙ (ficam só no aparelho).
+- `legacy.html`: versão antiga (GPT, Claude, Duelo, anexos).

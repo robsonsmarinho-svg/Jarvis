@@ -18,6 +18,8 @@
   #face{width:100%;height:100%;display:block;border-radius:50%;transform-style:preserve-3d}
   #state{font-size:clamp(24px,6.4vw,32px);letter-spacing:.22em;text-transform:uppercase;color:var(--c);text-align:center;text-shadow:0 0 12px rgba(58,215,255,.5)}
   body.speak #state{color:var(--c2);text-shadow:0 0 12px rgba(255,179,71,.5)}
+  #cap{font-size:clamp(19px,5vw,24px);line-height:1.35;color:#fff;text-align:center;max-width:620px;min-height:0;text-shadow:0 0 10px rgba(58,215,255,.6)}
+  #cap:empty{display:none}
   #hint{font-size:18px;color:var(--dim);text-align:center;max-width:540px;min-height:1.3em}
   #mic{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:600;letter-spacing:.15em;padding:16px 34px;border-radius:999px;border:2px solid var(--c);background:rgba(58,215,255,.18);color:var(--txt);box-shadow:0 0 24px rgba(58,215,255,.35)}
   #mic svg{width:30px;height:30px}
@@ -53,6 +55,7 @@
 <main id="stage">
   <div id="holo" role="button" aria-label="Conversar"><canvas id="face" width="720" height="720"></canvas></div>
   <div id="state">Em espera</div>
+  <div id="cap"></div>
   <div id="hint"></div>
   <div id="err"></div>
   <button id="mic" aria-label="Falar com o Jarvis"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12z"/></svg><span id="micTxt">FALAR</span></button>
@@ -65,6 +68,7 @@
 
 <div id="cfg">
   <h2>CONFIGURAÇÕES</h2>
+  <p id="ver"></p>
   <label>Chave do Gemini (Google AI Studio)<input id="kGem" type="password" autocomplete="off" placeholder="AIza…"></label>
   <p>A chave fica só neste aparelho. Não use dados confidenciais da empresa.</p>
 
@@ -103,7 +107,7 @@
 
 <script>
 // Atualiza sozinho quando houver versão nova publicada
-window.JARVIS_VERSION = '2026-12-13-05';
+window.JARVIS_VERSION = '2026-12-13-06';
 (async () => {
   try {
     const r = await fetch(location.pathname + '?nocache=' + Date.now(), { cache: 'no-store' });
@@ -220,15 +224,15 @@ window.JARVIS_VERSION = '2026-12-13-05';
     if (SQ.busy || !SQ.items.length) return;
     SQ.busy = true; const g = SQ.gen;
     while (SQ.items.length && g === SQ.gen) {
-      const it = SQ.items.shift(); setPhase('speak');
+      const it = SQ.items.shift(); setPhase('speak'); $('cap').textContent = it.t;
       if (it.p) { const inl = await it.p; if (g !== SQ.gen) break; if (inl) await playPcm(inl); else await deviceSay(it.t); }
       else await deviceSay(it.t);
     }
-    if (g === SQ.gen) { SQ.busy = false; const f = SQ.idle; SQ.idle = null; f && f(); }
+    if (g === SQ.gen) { $('cap').textContent = ''; SQ.busy = false; const f = SQ.idle; SQ.idle = null; f && f(); }
   }
   const speechDone = () => new Promise(r => { if (!SQ.busy && !SQ.items.length) return r(); SQ.idle = r; });
   function stopSpeech() {
-    SQ.gen++; SQ.items = []; SQ.busy = false; deviceTalking = false;
+    SQ.gen++; SQ.items = []; SQ.busy = false; deviceTalking = false; $('cap').textContent = '';
     try { speechSynthesis.cancel(); } catch {} if (curSrc) { try { curSrc.stop(); } catch {} curSrc = null; }
     const f = SQ.idle; SQ.idle = null; f && f();
   }
@@ -376,12 +380,12 @@ window.JARVIS_VERSION = '2026-12-13-05';
     const c = m.serverContent; if (!c) return;
     if (c.interrupted) liveStopAudio();
     if (c.inputTranscription?.text) { L.u += c.inputTranscription.text; if (!L.um) L.um = addMsg('u', ''); L.um.textContent = L.u; $('log').scrollTop = 1e9; }
-    if (c.outputTranscription?.text) { L.j += c.outputTranscription.text; if (!L.jm) L.jm = addMsg('j', ''); L.jm.textContent = L.j; $('log').scrollTop = 1e9; }
+    if (c.outputTranscription?.text) { $('cap').textContent = L.j.slice(-160) + c.outputTranscription.text; L.j += c.outputTranscription.text; if (!L.jm) L.jm = addMsg('j', ''); L.jm.textContent = L.j; $('log').scrollTop = 1e9; }
     (c.modelTurn?.parts || []).forEach(p => { if (p.inlineData?.data) { L.done(true); livePlay(p.inlineData); } });
     if (c.turnComplete) {
       if (L.u.trim()) H.push({ role: 'user', text: L.u.trim() });
       if (L.j.trim()) H.push({ role: 'model', text: L.j.trim() });
-      saveH(); L.u = L.j = ''; L.um = L.jm = null;
+      saveH(); L.u = L.j = ''; L.um = L.jm = null; setTimeout(() => { if (!L.j) $('cap').textContent = ''; }, 1500);
     }
   }
   function livePlay(inl) {
@@ -395,7 +399,7 @@ window.JARVIS_VERSION = '2026-12-13-05';
   function liveStopAudio() { (L.playing || []).forEach(s => { try { s.stop(); } catch {} }); L.playing = []; if (OUT) L.next = OUT.currentTime; }
   function liveStop() {
     if (L.sent) diag('ao vivo: ' + L.sent + ' pacotes de áudio enviados');
-    L.on = false; L.ready = false; clearTimeout(L.timer);
+    L.on = false; L.ready = false; clearTimeout(L.timer); $('cap').textContent = '';
     const ws = L.ws; L.ws = null; try { ws && ws.close(); } catch {}
     liveStopAudio();
     try { L.src && L.src.disconnect(); L.node && L.node.disconnect(); L.sink && L.sink.disconnect(); } catch {}
@@ -636,6 +640,7 @@ window.JARVIS_VERSION = '2026-12-13-05';
   }
   $('calib').onpointerdown = e => { const r = $('calib').getBoundingClientRect(); K.mx = (e.clientX - r.left) / r.width; K.my = (e.clientY - r.top) / r.height; saveK(); drawCalib(); };
 
+  $('ver').textContent = 'Versão ' + window.JARVIS_VERSION;
   setPhase('idle');
   if (!K.gemini) showErr('Toque em ⚙ e cole a chave do Gemini para começar.');
 })();
